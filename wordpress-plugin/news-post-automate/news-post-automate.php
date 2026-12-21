@@ -1,0 +1,124 @@
+<?php
+/**
+ * Plugin Name: News Post Automate Connector
+ * Description: Secure REST API connector for the News Post Automate Android app.
+ * Version: 1.0.0
+ * Requires at least: 5.6
+ * Requires PHP: 7.4
+ * Author: News Post Automate
+ * License: GPL-2.0-or-later
+ */
+if (!defined('ABSPATH')) { exit; }
+
+final class NPA_Connector {
+    const NS = 'npa/v1';
+
+    public static function init() {
+        add_action('rest_api_init', [__CLASS__, 'routes']);
+    }
+
+    public static function routes() {
+        register_rest_route(self::NS, '/site', [
+            'methods' => 'GET',
+            'callback' => [__CLASS__, 'site_info'],
+            'permission_callback' => [__CLASS__, 'can_access']
+        ]);
+        register_rest_route(self::NS, '/categories', [
+            'methods' => 'GET',
+            'callback' => [__CLASS__, 'categories'],
+            'permission_callback' => [__CLASS__, 'can_access']
+        ]);
+        register_rest_route(self::NS, '/posts', [
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'create_post'],
+            'permission_callback' => [__CLASS__, 'can_publish']
+        ]);
+        register_rest_route(self::NS, '/posts/(?P<id>\d+)', [
+            'methods' => 'DELETE',
+            'callback' => [__CLASS__, 'delete_post'],
+            'permission_callback' => [__CLASS__, 'can_delete']
+        ]);
+    }
+
+    public static function can_access() {
+        return is_user_logged_in() && (current_user_can('edit_posts') || current_user_can('manage_options'));
+    }
+    public static function can_publish() {
+        return is_user_logged_in() && current_user_can('edit_posts');
+    }
+    public static function can_delete($request) {
+        $post = get_post((int) $request['id']);
+        return $post && current_user_can('delete_post', $post->ID);
+    }
+
+    public static function site_info() {
+        $logo_id = (int) get_theme_mod('custom_logo');
+        $logo = $logo_id ? wp_get_attachment_image_url($logo_id, 'full') : get_site_icon_url();
+        return rest_ensure_response([
+            'name' => get_bloginfo('name'),
+            'url' => home_url('/'),
+            'description' => get_bloginfo('description'),
+            'logo' => $logo ?: null,
+            'user' => [
+                'id' => get_current_user_id(),
+                'name' => wp_get_current_user()->display_name,
+                'username' => wp_get_current_user()->user_login,
+                'roles' => array_values(wp_get_current_user()->roles),
+                'can_publish' => current_user_can('publish_posts'),
+                'can_edit_posts' => current_user_can('edit_posts')
+            ],
+            'plugin_version' => '1.0.0'
+        ]);
+    }
+
+    public static function categories() {
+        $terms = get_categories(['hide_empty' => false]);
+        $items = [];
+        foreach ($terms as $term) {
+            $items[] = ['id' => (int) $term->term_id, 'name' => $term->name, 'slug' => $term->slug];
+        }
+        return rest_ensure_response($items);
+    }
+
+    public static function create_post($request) {
+        $title = sanitize_text_field($request->get_param('title'));
+        $content = wp_kses_post($request->get_param('content'));
+        if (!$title || !$content) {
+            return new WP_Error('npa_missing_fields', 'Title and content are required.', ['status' => 400]);
+        }
+        $category_id = absint($request->get_param('category_id'));
+        $status = current_user_can('publish_posts') ? 'publish' : 'pending';
+        $postarr = [
+            'post_title' => $title,
+            'post_content' => $content,
+            'post_status' => $status,
+            'post_type' => 'post',
+            'post_author' => get_current_user_id()
+        ];
+        if ($category_id) {
+            $term = get_term($category_id, 'category');
+            if ($term && !is_wp_error($term)) { $postarr['post_category'] = [$category_id]; }
+        }
+        $post_id = wp_insert_post($postarr, true);
+        if (is_wp_error($post_id)) { return $post_id; }
+        $image_id = absint($request->get_param('featured_media'));
+        if ($image_id && get_post_type($image_id) === 'attachment') {
+            set_post_thumbnail($post_id, $image_id);
+        }
+        $post = get_post($post_id);
+        return rest_ensure_response([
+            'id' => (int) $post_id,
+            'status' => $post->post_status,
+            'url' => get_permalink($post_id),
+            'title' => get_the_title($post_id)
+        ]);
+    }
+
+    public static function delete_post($request) {
+        $id = (int) $request['id'];
+        $deleted = wp_trash_post($id);
+        if (!$deleted) { return new WP_Error('npa_delete_failed', 'Could not move post to trash.', ['status' => 500]); }
+        return rest_ensure_response(['id' => $id, 'status' => 'deleted']);
+    }
+}
+NPA_Connector::init();
