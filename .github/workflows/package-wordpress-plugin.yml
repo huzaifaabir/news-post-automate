@@ -1,0 +1,29 @@
+name: Package WordPress plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'wordpress-plugin/**'
+      - '.github/workflows/package-wordpress-plugin.yml'
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build installable plugin ZIP
+        run: |
+          mkdir -p dist
+          cp -R wordpress-plugin/news-post-automate dist/news-post-automate
+          cd dist
+          zip -r news-post-automate.zip news-post-automate
+          unzip -l news-post-automate.zip
+      - name: Upload plugin ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: news-post-automate-wordpress-plugin
+          path: dist/news-post-automate.zip
+          if-no-files-found: error
