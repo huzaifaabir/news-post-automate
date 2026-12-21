@@ -33,7 +33,7 @@ final class NPA_Connector {
             'callback' => [__CLASS__, 'create_post'],
             'permission_callback' => [__CLASS__, 'can_publish']
         ]);
-        register_rest_route(self::NS, '/posts/(?P<id>\d+)', [
+        register_rest_route(self::NS, '/posts/(?P<id>\\d+)', [
             'methods' => 'DELETE',
             'callback' => [__CLASS__, 'delete_post'],
             'permission_callback' => [__CLASS__, 'can_delete']
@@ -54,6 +54,7 @@ final class NPA_Connector {
     public static function site_info() {
         $logo_id = (int) get_theme_mod('custom_logo');
         $logo = $logo_id ? wp_get_attachment_image_url($logo_id, 'full') : get_site_icon_url();
+        $user = wp_get_current_user();
         return rest_ensure_response([
             'name' => get_bloginfo('name'),
             'url' => home_url('/'),
@@ -61,9 +62,9 @@ final class NPA_Connector {
             'logo' => $logo ?: null,
             'user' => [
                 'id' => get_current_user_id(),
-                'name' => wp_get_current_user()->display_name,
-                'username' => wp_get_current_user()->user_login,
-                'roles' => array_values(wp_get_current_user()->roles),
+                'name' => $user->display_name,
+                'username' => $user->user_login,
+                'roles' => array_values($user->roles),
                 'can_publish' => current_user_can('publish_posts'),
                 'can_edit_posts' => current_user_can('edit_posts')
             ],
@@ -86,6 +87,18 @@ final class NPA_Connector {
         if (!$title || !$content) {
             return new WP_Error('npa_missing_fields', 'Title and content are required.', ['status' => 400]);
         }
+        $request_key = sanitize_text_field($request->get_header('x-npa-request-id'));
+        if ($request_key) {
+            $existing = get_posts([
+                'post_type' => 'post', 'post_status' => 'any', 'numberposts' => 1,
+                'meta_key' => '_npa_request_id', 'meta_value' => $request_key,
+                'fields' => 'ids'
+            ]);
+            if ($existing) {
+                $id = (int) $existing[0];
+                return rest_ensure_response(['id' => $id, 'status' => get_post_status($id), 'url' => get_permalink($id), 'title' => get_the_title($id), 'duplicate' => true]);
+            }
+        }
         $category_id = absint($request->get_param('category_id'));
         $status = current_user_can('publish_posts') ? 'publish' : 'pending';
         $postarr = [
@@ -101,14 +114,14 @@ final class NPA_Connector {
         }
         $post_id = wp_insert_post($postarr, true);
         if (is_wp_error($post_id)) { return $post_id; }
+        if ($request_key) { update_post_meta($post_id, '_npa_request_id', $request_key); }
         $image_id = absint($request->get_param('featured_media'));
         if ($image_id && get_post_type($image_id) === 'attachment') {
             set_post_thumbnail($post_id, $image_id);
         }
-        $post = get_post($post_id);
         return rest_ensure_response([
             'id' => (int) $post_id,
-            'status' => $post->post_status,
+            'status' => get_post_status($post_id),
             'url' => get_permalink($post_id),
             'title' => get_the_title($post_id)
         ]);
