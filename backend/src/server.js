@@ -98,6 +98,29 @@ app.post('/api/portals', auth, requireRole('superadmin', 'admin', 'representativ
   }
 });
 
+app.post('/api/admin/users', auth, requireRole('superadmin', 'admin'), async (req, res, next) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const name = String(req.body.name || '').trim();
+    const password = String(req.body.password || '');
+    const role = String(req.body.role || '');
+    const allowedRoles = req.user.role === 'superadmin'
+      ? ['superadmin', 'admin', 'representative', 'contributor']
+      : ['representative', 'contributor'];
+    if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'A valid email address is required.' });
+    }
+    if (password.length < 10) return res.status(400).json({ error: 'Password must be at least 10 characters.' });
+    if (!allowedRoles.includes(role)) return res.status(403).json({ error: 'You cannot assign this role.' });
+    const passwordHash = await bcrypt.hash(password, 12);
+    const user = await User.create({ email, name, role, passwordHash, active: true });
+    return res.status(201).json({ user: { id: user.id, email: user.email, name: user.name, role: user.role, active: user.active } });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ error: 'This email is already authorized.' });
+    return next(error);
+  }
+});
+
 app.get('/api/admin/users', auth, requireRole('superadmin', 'admin'), async (_req, res, next) => {
   try {
     const users = await User.find().select('email name role active createdAt').sort({ createdAt: -1 });
