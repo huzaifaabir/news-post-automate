@@ -1,0 +1,27 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+.DS_Store
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Android/IDE
+.idea/
+*.iml
+.gradle/
+local.properties
+**/GeneratedPluginRegistrant.java
+*.jks
+*.keystore
+key.properties
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
