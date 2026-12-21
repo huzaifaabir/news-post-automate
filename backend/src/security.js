@@ -2,10 +2,10 @@ const crypto = require('node:crypto');
 
 function encryptionKey() {
   const value = process.env.APP_ENCRYPTION_KEY || '';
-  if (!/^[a-fA-F0-9]{64}$/.test(value)) {
-    throw new Error('APP_ENCRYPTION_KEY must be exactly 64 hexadecimal characters.');
-  }
-  return Buffer.from(value, 'hex');
+  if (/^[a-fA-F0-9]{64}$/.test(value)) return Buffer.from(value, 'hex');
+  const decoded = Buffer.from(value, 'base64');
+  if (decoded.length === 32) return decoded;
+  throw new Error('APP_ENCRYPTION_KEY must be 32 bytes encoded as 64 hex characters or base64.');
 }
 
 function encryptSecret(plainText) {
