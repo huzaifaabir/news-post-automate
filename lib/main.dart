@@ -69,7 +69,16 @@ class _HomeState extends State<Home>{
   ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(child:ListTile(leading:WebsiteIcon(siteUrl:(x['siteUrl']??'').toString()),title:Text(x['siteName']??x['siteUrl']??'',style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text('${x['siteUrl']??''}\\nType: ${x['platform']??'wordpress'}  •  Admin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right,color:muted),onLongPress:()=>deleteAutomation(x),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Workspace(portal:x)))));})
  ])));
 }
-class WebsiteIcon extends StatelessWidget{\n final String siteUrl;const WebsiteIcon({super.key,required this.siteUrl});\n @override Widget build(BuildContext context){final uri=Uri.tryParse(siteUrl);final favicon=uri==null?'':uri.resolve('/favicon.ico').toString();return CircleAvatar(backgroundColor:const Color(0xFFFFECEE),radius:23,child:ClipOval(child:favicon.isEmpty?const Icon(Icons.language,color:accent):Image.network(favicon,width:28,height:28,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.language,color:accent))));}\n}\nclass Add extends StatefulWidget{const Add({super.key});@override State<Add>createState()=>_AddState();}
+class WebsiteIcon extends StatelessWidget{
+ final String siteUrl;
+ const WebsiteIcon({super.key,required this.siteUrl});
+ @override Widget build(BuildContext context){
+  final uri=Uri.tryParse(siteUrl);
+  final favicon=uri==null?'':uri.resolve('/favicon.ico').toString();
+  return CircleAvatar(backgroundColor:const Color(0xFFFFECEE),radius:23,child:ClipOval(child:favicon.isEmpty?const Icon(Icons.language,color:accent):Image.network(favicon,width:28,height:28,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.language,color:accent))));
+ }
+}
+class Add extends StatefulWidget{const Add({super.key});@override State<Add>createState()=>_AddState();}
 class _AddState extends State<Add>{
  final f=GlobalKey<FormState>(),url=TextEditingController(text:'https://odhikar.news'),slug=TextEditingController(text:'/wp-login.php'),email=TextEditingController(),pass=TextEditingController();
  bool hide=true,busy=false;String?err;String platform='wordpress';
