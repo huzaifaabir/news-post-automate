@@ -154,7 +154,7 @@ final class NPA_Connector {
                 'can_publish' => current_user_can('publish_posts'),
                 'can_edit_posts' => current_user_can('edit_posts'),
                 'can_upload' => current_user_can('upload_files'),
-                'can_delete' => (current_user_can('manage_options') || is_super_admin())
+                'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
             'plugin_version' => '1.2.0'
         ]);
