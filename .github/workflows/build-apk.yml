@@ -95,12 +95,21 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Rasterize custom launcher icon SVGs
+        run: |
+          python3 -m pip install --quiet cairosvg
+          python3 - <<'PY'
+          import cairosvg
+          cairosvg.svg2png(url='assets/app_icon.svg', write_to='assets/app_icon.png', output_width=1024, output_height=1024)
+          cairosvg.svg2png(url='assets/app_icon_foreground.svg', write_to='assets/app_icon_foreground.png', output_width=1024, output_height=1024)
+          PY
+
       - name: Generate launcher icon when provided
         run: |
-          if [ -f assets/logo white.png ]; then
+          if [ -f assets/app_icon.png ] && [ -f assets/app_icon_foreground.png ]; then
             dart run flutter_launcher_icons
           else
-            echo "No assets/logo white.png supplied yet; using the default launcher icon."
+            echo "Custom launcher icon assets missing; stopping build." && exit 1
           fi
 
       - name: Build release APK
