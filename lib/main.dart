@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main()=>runApp(const App());
 const api='https://news-post-automate-api.onrender.com';
@@ -11,6 +15,8 @@ const store=FlutterSecureStorage();
 
 class Api{
  static String? installationId;
+ static Map<String,String> get headers=>{'X-Installation-ID':installationId??''};
+ static Future<Map<String,dynamic>> upload(String path,Map<String,String> fields,File file)async{final q=http.MultipartRequest('POST',Uri.parse(api+path));q.headers.addAll(headers);q.fields.addAll(fields);q.files.add(await http.MultipartFile.fromPath('image',file.path));final r=await http.Response.fromStream(await q.send().timeout(const Duration(seconds:90)));Map<String,dynamic>d={};try{d=jsonDecode(r.body) as Map<String,dynamic>;}catch(_){}if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']??'Upload failed');return d;}
  static Future<Map<String,dynamic>> call(String path,{String method='GET',Map<String,dynamic>? body})async{
   final h=<String,String>{'Content-Type':'application/json'};
   if(installationId!=null)h['X-Installation-ID']=installationId!;
@@ -50,7 +56,7 @@ class _HomeState extends State<Home>{
   if(busy)const Center(child:Padding(padding:EdgeInsets.all(30),child:CircularProgressIndicator())),
   if(err!=null)Padding(padding:const EdgeInsets.all(12),child:Text(err!,style:const TextStyle(color:Colors.redAccent))),
   if(!busy&&err==null&&items.isEmpty)const Padding(padding:EdgeInsets.all(28),child:Text('এই ডিভাইসে এখনো কোনো Automation তৈরি হয়নি। Create Automation চাপুন।',textAlign:TextAlign.center)),
-  ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(color:panel,child:ListTile(leading:const Icon(Icons.language,color:accent),title:Text(x['siteName']??x['siteUrl']??''),subtitle:Text('${x['siteUrl']??''}\nType: ${x['platform']??'wordpress'}  •  Admin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:Chip(label:Text(x['connectionStatus']=='connected'?'Verified':'Pending'))));})
+  ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(color:panel,child:ListTile(leading:const Icon(Icons.language,color:accent),title:Text(x['siteName']??x['siteUrl']??''),subtitle:Text('${x['siteUrl']??''}\nType: ${x['platform']??'wordpress'}  •  Admin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Workspace(portal:x)))));})
  ])));
 }
 class Add extends StatefulWidget{const Add({super.key});@override State<Add>createState()=>_AddState();}
@@ -71,4 +77,35 @@ class _AddState extends State<Add>{
   if(err!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(err!,style:const TextStyle(color:Colors.redAccent))),
   const SizedBox(height:24),FilledButton.icon(onPressed:busy?null:create,icon:busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.verified_user),label:Text(busy?'Verifying...':'Verify & Create Automation'))
  ])));
+}
+
+class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
+class _WorkspaceState extends State<Workspace>{
+ final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),body=TextEditingController();
+ List<dynamic>categories=[],posts=[];int?categoryId;File?image;bool loading=true,sending=false,canPublish=false,canUpload=false,canDelete=false;String?error;
+ String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
+ @override void initState(){super.initState();refresh();}@override void dispose(){headline.dispose();subtitle.dispose();body.dispose();super.dispose();}
+ Future<void>refresh()async{setState(()=>loading=true);try{final a=await Api.call('/api/portals/$pid/categories');final b=await Api.call('/api/portals/$pid/posts');categories=a['categories']??[];posts=b['posts']??[];canPublish=b['canPublish']==true;canUpload=b['canUpload']==true;canDelete=b['canDelete']==true;error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
+ Future<void>pick()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:88);if(x==null)return;final f=File(x.path);if(await f.length()>8*1024*1024){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবির সাইজ ৮ MB-এর বেশি হতে পারবে না।')));return;}setState(()=>image=f);}
+ Future<void>submit()async{if(!form.currentState!.validate())return;if(image==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নিউজের ছবি নির্বাচন করুন।')));return;}if(!canUpload)return;setState(()=>sending=true);try{final r=await Api.upload('/api/portals/$pid/posts',{'title':headline.text.trim(),'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString()},image!);headline.clear();subtitle.clear();body.clear();setState(()=>image=null);await refresh();if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(r['post']?['status']=='publish'?'নিউজ Published হয়েছে।':'নিউজ Pending Review-তে পাঠানো হয়েছে।')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>sending=false);}}
+ String status(dynamic s)=>s=='publish'?'Published':s=='pending'?'Pending Review':s.toString();
+ Future<void>removePost(Map<String,dynamic>p)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নিউজ Delete করবেন?'),content:Text(p['title']??''),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))]));if(ok!=true)return;try{await Api.call('/api/portals/$pid/posts/\${p['id']}',method:'DELETE');await refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+ void showDetails(Map<String,dynamic>p)=>showDialog(context:context,builder:(c)=>AlertDialog(title:Row(children:[const Expanded(child:Text('News Details')),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))]),content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(p['title']??'',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:10),Text('Status: \${status(p['status'])}'),Text('Category: \${p['categoryName']??'—'}'),Text('Date: \${p['date']??'—'}'),if(p['status']=='publish'&&p['url']!=null)SelectableText(p['url']),if(p['status']!='publish')const Text('Administrator-এর approval-এর অপেক্ষায় আছে।')])),actions:[if(p['status']=='publish'&&p['url']!=null)TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:p['url'].toString())),child:const Text('Copy Link')),if(p['status']=='publish'&&p['url']!=null)FilledButton(onPressed:()async{final u=Uri.tryParse(p['url'].toString());if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('Open News')),if(canDelete)TextButton(onPressed:(){Navigator.pop(c);removePost(p);},child:const Text('Delete'))]));
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.portal['siteName']??'Automation'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
+ Card(color:panel,child:Padding(padding:const EdgeInsets.all(16),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ const Text('নতুন নিউজ',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
+ TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
+ TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
+ TextFormField(controller:body,minLines:7,maxLines:15,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
+ DropdownButtonFormField<int>(value:categoryId,decoration:const InputDecoration(labelText:'Category'),items:categories.map((x)=>DropdownMenuItem<int>(value:x['id'] as int,child:Text(x['name'].toString()))).toList(),onChanged:(v)=>setState(()=>categoryId=v)),const SizedBox(height:14),
+ const Text('Featured Image *'),const SizedBox(height:8),if(image!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(image!,height:180,width:double.infinity,fit:BoxFit.cover)),if(image==null)const Text('কোনো ছবি নির্বাচন করা হয়নি',style:TextStyle(color:muted)),
+ Row(children:[OutlinedButton.icon(onPressed:pick,icon:const Icon(Icons.photo_library),label:const Text('ছবি নির্বাচন')),if(image!=null)TextButton(onPressed:()=>setState(()=>image=null),child:const Text('Remove'))]),
+ if(!canUpload)const Text('এই WordPress অ্যাকাউন্টে upload_files permission নেই। ছবি আপলোডের অনুমতি ছাড়া নিউজ পাঠানো যাবে না।',style:TextStyle(color:Colors.orangeAccent)),
+ const SizedBox(height:12),SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:sending||!canUpload?null:submit,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),label:Text(sending?'Uploading image & submitting...':'Post News')))
+ ])))),
+ const SizedBox(height:20),Row(children:[const Expanded(child:Text('এই Automation-এর নিউজ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('Refresh'))]),
+ if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এই Automation থেকে এখনো কোনো নিউজ পাঠানো হয়নি।',textAlign:TextAlign.center)),
+ ...posts.map((raw){final p=Map<String,dynamic>.from(raw);return Card(color:panel,child:ListTile(onTap:()=>showDetails(p),leading:Icon(p['status']=='publish'?Icons.check_circle:Icons.hourglass_top,color:p['status']=='publish'?Colors.green:Colors.orange),title:Text(p['title']??''),subtitle:Text('\${status(p['status'])} • \${p['categoryName']??'No category'}\n\${p['date']??''}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right)));})
+ ])));
+ }
 }
