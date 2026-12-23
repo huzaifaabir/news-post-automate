@@ -27,13 +27,11 @@ async function login(portal){
 }
 
 async function khelaLogin(portal){
- const key=process.env.KHELA_FIREBASE_WEB_API_KEY;
- if(!key)throw Error('Khela.tv সংযোগ চালু করতে Render-এ KHELA_FIREBASE_WEB_API_KEY সেট করতে হবে।');
  const password=decryptSecret(portal.credential);
- const authRes=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:portal.adminEmail,password,returnSecureToken:true}),signal:AbortSignal.timeout(20000)});
- const auth=await authRes.json().catch(()=>({}));
- if(!authRes.ok||!auth.idToken)throw Error(auth.error?.message==='EMAIL_NOT_FOUND'||auth.error?.message==='INVALID_PASSWORD'?'Khela.tv Admin email অথবা password সঠিক নয়।':'Khela.tv Firebase login যাচাই করা যায়নি।');
  const site=new URL(portal.siteUrl);
+ const authRes=await fetch(new URL('/api/connector/session',site),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:portal.adminEmail,password}),signal:AbortSignal.timeout(20000)});
+ const auth=await authRes.json().catch(()=>({}));
+ if(!authRes.ok||!auth.idToken)throw Error(auth.message||'Khela.tv Firebase login যাচাই করা যায়নি।');
  const headers={Authorization:'Bearer '+auth.idToken,Accept:'application/json'};
  const meRes=await fetch(new URL('/api/admin/me',site),{headers,signal:AbortSignal.timeout(20000)});
  const user=await meRes.json().catch(()=>({}));
