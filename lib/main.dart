@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -42,19 +43,30 @@ class _GateState extends State<Gate>{
  bool ready=false;Map<String,dynamic>? savedPortal;
  @override void initState(){super.initState();init();}
  Future<void>init()async{
-  var id=await store.read(key:'installation_id');
-  if(id==null){final r=Random.secure();id=List.generate(32,(_)=>r.nextInt(16).toRadixString(16)).join();await store.write(key:'installation_id',value:id);}
-  Api.installationId=id;
   try{
-   final saved=await store.read(key:'active_portal');
-   if(saved!=null){
-    final cached=Map<String,dynamic>.from(jsonDecode(saved) as Map);
-    final list=await Api.call('/api/portals');
-    final portals=(list['portals'] as List? ?? const []).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
-    for(final p in portals){if((p['id']??p['_id']).toString()==(cached['id']??cached['_id']).toString()){savedPortal=p;break;}}
-    if(savedPortal==null)await store.delete(key:'active_portal');
+   final values=await Future.wait([
+    store.read(key:'installation_id'),
+    store.read(key:'active_portal'),
+   ]);
+   var id=values[0];
+   if(id==null){
+    final r=Random.secure();
+    id=List.generate(32,(_)=>r.nextInt(16).toRadixString(16)).join();
+    await store.write(key:'installation_id',value:id);
    }
-  }catch(e){debugPrint('Saved login restore failed: $e');}
+   Api.installationId=id;
+   final saved=values[1];
+   if(saved!=null){
+    try{
+     savedPortal=Map<String,dynamic>.from(jsonDecode(saved) as Map);
+    }catch(e){
+     debugPrint('Saved portal cache invalid: $e');
+     await store.delete(key:'active_portal');
+    }
+   }
+  }catch(e){
+   debugPrint('Local session restore failed: $e');
+  }
   if(mounted)setState(()=>ready=true);
  }
  @override Widget build(BuildContext c)=>!ready?const Scaffold(body:Center(child:CircularProgressIndicator())):savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!):const Home();
@@ -102,7 +114,7 @@ class _HomeState extends State<Home>{
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),body=TextEditingController(),imageCaption=TextEditingController();
- List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,showComposer=false,canPublish=false,canUpload=true,canDelete=false;String?error;
+ List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
  @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
@@ -147,7 +159,25 @@ class _WorkspaceState extends State<Workspace>{
   if(!mounted)return;
   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const Home()),(route)=>false);
  }
- Future<void>refresh()async{setState(()=>loading=true);try{final a=await Api.call('/api/portals/$pid/categories');final b=await Api.call('/api/portals/$pid/posts');categories=a['categories']??[];posts=b['posts']??[];counts=Map<String,dynamic>.from(b['counts']??{});canPublish=b['canPublish']==true;canUpload=widget.portal['platform']=='wordpress'?b['canUpload']==true:true;canDelete=b['canDelete']==true;error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
+ Future<void>refresh()async{
+  if(!mounted)return;
+  setState(()=>loading=true);
+  try{
+   final results=await Future.wait([
+    Api.call('/api/portals/$pid/categories'),
+    Api.call('/api/portals/$pid/posts'),
+   ]);
+   final a=results[0],b=results[1];
+   categories=a['categories']??[];
+   posts=b['posts']??[];
+   counts=Map<String,dynamic>.from(b['counts']??{});
+   canPublish=b['canPublish']==true;
+   canUpload=widget.portal['platform']=='wordpress'?b['canUpload']==true:true;
+   canDelete=b['canDelete']==true;
+   error=null;
+  }catch(e){error=e.toString();}
+  if(mounted)setState(()=>loading=false);
+ }
  Future<void>pick()async{
   try{
    final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:100);
