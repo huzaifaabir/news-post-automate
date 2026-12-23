@@ -114,7 +114,7 @@ final class NPA_Connector {
 
     public static function create_post($request) {
         $title = sanitize_text_field($request->get_param('title'));
-        $content = wp_kses_post($request->get_param('content'));
+        $content = wpautop(wp_kses_post($request->get_param('content')));
         if (!$title || !$content) {
             return new WP_Error('npa_missing_fields', 'Title and content are required.', ['status' => 400]);
         }
