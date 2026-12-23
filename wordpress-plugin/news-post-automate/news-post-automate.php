@@ -2,7 +2,7 @@
 /**
  * Plugin Name: News Post Automate Connector
  * Description: Secure REST API connector for the News Post Automate Android app.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: News Post Automate
@@ -18,6 +18,11 @@ final class NPA_Connector {
     }
 
     public static function routes() {
+        register_rest_route(self::NS, '/session', [
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'create_session'],
+            'permission_callback' => '__return_true'
+        ]);
         register_rest_route(self::NS, '/site', [
             'methods' => 'GET',
             'callback' => [__CLASS__, 'site_info'],
@@ -45,24 +50,72 @@ final class NPA_Connector {
         ]);
     }
 
+    // App sessions avoid WordPress browser-cookie/REST-nonce failures on mobile clients.
+    private static function app_user() {
+        $header = isset($_SERVER['HTTP_AUTHORIZATION']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_AUTHORIZATION'])) : '';
+        if (!$header && function_exists('getallheaders')) {
+            $all = getallheaders();
+            $header = $all['Authorization'] ?? $all['authorization'] ?? '';
+        }
+        if (!preg_match('/^Bearer\\s+([a-f0-9]{64})$/i', trim($header), $m)) return false;
+        $uid = get_transient('npa_session_' . hash('sha256', strtolower($m[1])));
+        if (!$uid) return false;
+        $user = get_user_by('id', (int) $uid);
+        if (!$user || !user_can($user, 'read')) return false;
+        wp_set_current_user($user->ID);
+        return $user;
+    }
+
+    public static function create_session($request) {
+        $login = sanitize_text_field((string) $request->get_param('username'));
+        $password = (string) $request->get_param('password');
+        if ($login === '' || $password === '') {
+            return new WP_Error('npa_missing_credentials', 'Admin username/email and password are required.', ['status' => 400]);
+        }
+        // Accept either the WordPress username or the account email address.
+        if (is_email($login)) {
+            $by_email = get_user_by('email', $login);
+            if ($by_email) $login = $by_email->user_login;
+        }
+        $user = wp_authenticate($login, $password);
+        if (is_wp_error($user)) {
+            return new WP_Error('npa_login_failed', 'WordPress login failed. Check the username/email and password.', ['status' => 401]);
+        }
+        if (!user_can($user, 'edit_posts') && !user_can($user, 'manage_options')) {
+            return new WP_Error('npa_forbidden', 'This account cannot access the News Post Automate connector.', ['status' => 403]);
+        }
+        $token = bin2hex(random_bytes(32));
+        set_transient('npa_session_' . hash('sha256', $token), (int) $user->ID, 10 * MINUTE_IN_SECONDS);
+        return rest_ensure_response([
+            'token' => $token,
+            'expires_in' => 600,
+            'user' => ['id' => (int) $user->ID, 'name' => $user->display_name, 'username' => $user->user_login]
+        ]);
+    }
+
     public static function can_access() {
-        return is_user_logged_in() && (current_user_can('edit_posts') || current_user_can('manage_options'));
+        $user = self::app_user();
+        return $user && (user_can($user, 'edit_posts') || user_can($user, 'manage_options'));
     }
     public static function can_upload() {
-        return is_user_logged_in() && current_user_can('upload_files');
+        $user = self::app_user();
+        return $user && user_can($user, 'upload_files');
     }
     public static function can_publish() {
-        return is_user_logged_in() && current_user_can('edit_posts');
+        $user = self::app_user();
+        return $user && user_can($user, 'edit_posts');
     }
     public static function can_delete($request) {
+        $user = self::app_user();
         $post = get_post((int) $request['id']);
-        return $post && current_user_can('delete_post', $post->ID);
+        return $user && $post && user_can($user, 'delete_post', $post->ID);
     }
 
     public static function site_info() {
         $logo_id = (int) get_theme_mod('custom_logo');
         $logo = $logo_id ? wp_get_attachment_image_url($logo_id, 'full') : get_site_icon_url();
-        $user = wp_get_current_user();
+        $user = self::app_user();
+        if (!$user) return new WP_Error('npa_unauthorized', 'Connector session expired. Please reconnect.', ['status' => 401]);
         return rest_ensure_response([
             'name' => get_bloginfo('name'),
             'url' => home_url('/'),
@@ -78,7 +131,7 @@ final class NPA_Connector {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '1.0.0'
+            'plugin_version' => '1.1.0'
         ]);
     }
 
