@@ -234,8 +234,7 @@ Future<void>editPost(Map<String,dynamic>p)async{
      onTap:()=>showDetails(p),
      leading:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),
      title:Text(p['title']??''),
-     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\
-${p['date']??''}'),
+     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\n${p['date']??''}'),
      isThreeLine:true,
      trailing:IconButton(
       tooltip:'বিস্তারিত ও পরিচালনা',
