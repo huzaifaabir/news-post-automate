@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin Connector
  * Description: Secure REST API connector for the Odhikar Admin Android app.
- * Version: 1.4.0
+ * Version: 1.4.1
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -174,7 +174,7 @@ final class NPA_Connector {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '1.4.0'
+            'plugin_version' => '1.4.1'
         ]);
     }
 
@@ -328,6 +328,7 @@ final class NPA_Connector {
         if (is_wp_error($result)) return $result;
         return rest_ensure_response([
             'id' => $id,
+            'author_id' => (int) get_post_field('post_author', $id),
             'title' => get_the_title($id),
             'status' => get_post_status($id),
             'url' => get_permalink($id)
