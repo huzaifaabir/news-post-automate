@@ -21,7 +21,7 @@ class Api{
   final h=<String,String>{'Content-Type':'application/json'};
   if(installationId!=null)h['X-Installation-ID']=installationId!;
   late http.Response r;
-  try{final u=Uri.parse(api+path);if(method=='POST'){r=await http.post(u,headers:h,body:jsonEncode(body??{})).timeout(const Duration(seconds:45));}else if(method=='DELETE'){r=await http.delete(u,headers:h).timeout(const Duration(seconds:45));}else{r=await http.get(u,headers:h).timeout(const Duration(seconds:45));}}
+  try{final u=Uri.parse(api+path);if(method=='POST'){r=await http.post(u,headers:h,body:jsonEncode(body??{})).timeout(const Duration(seconds:45));}else if(method=='DELETE'){r=await http.delete(u,headers:h).timeout(const Duration(seconds:45));}else if(method=='PUT'){r=await http.put(u,headers:h,body:jsonEncode(body??{})).timeout(const Duration(seconds:45));}else{r=await http.get(u,headers:h).timeout(const Duration(seconds:45));}}
   catch(_){throw Exception('সার্ভারের সঙ্গে সংযোগ করা যাচ্ছে না। ইন্টারনেট পরীক্ষা করুন।');}
   Map<String,dynamic>d={};try{d=jsonDecode(r.body) as Map<String,dynamic>;}catch(_){}
   if(r.statusCode<200||r.statusCode>=300)throw Exception(d['error']?.toString()??('Request failed: '+r.statusCode.toString()));
@@ -156,7 +156,7 @@ Future<void>submit()async{
   final title=headline.text.trim();
   final fields={'title':title,'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString()};
   final r=selected!=null?await Api.upload('/api/portals/$pid/posts',fields,selected):await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);
-  headline.clear();subtitle.clear();body.clear();await store.delete(key:imageStoreKey);setState(()=>{image=null,imagePath=null});
+  headline.clear();subtitle.clear();body.clear();await store.delete(key:imageStoreKey);setState((){image=null;imagePath=null;});
   await refresh();
   if(mounted){final p=Map<String,dynamic>.from(r['post']??{});await showResultDialog(title:title,published:p['status']=='publish',url:p['url']?.toString());}
  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
