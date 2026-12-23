@@ -114,25 +114,35 @@ class _HomeState extends State<Home>{
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),body=TextEditingController(),imageCaption=TextEditingController();
- List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;
+ List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
  @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
- Future<void> openComposer()async{categoryId=null;await showDialog<void>(context:context,builder:(d)=>Dialog(insetPadding:const EdgeInsets.all(14),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520,maxHeight:850),child:SingleChildScrollView(padding:const EdgeInsets.all(18),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
- Row(children:[const Expanded(child:Text('নতুন নিউজ',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
- const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
- TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
- TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
- TextFormField(controller:body,minLines:6,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
- DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),validator:(v)=>v==null?'Category নির্বাচন করুন':null,onChanged:(v)=>setState(()=>categoryId=v)),const SizedBox(height:14),
- const Text('Featured Image (Optional)'),const SizedBox(height:8),if(image!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(image!,height:160,width:double.infinity,fit:BoxFit.cover)),if(image==null)const Text('কোনো ছবি নির্বাচন করা হয়নি',style:TextStyle(color:muted)),
- Row(children:[OutlinedButton.icon(onPressed:canUpload?pick:null,icon:const Icon(Icons.photo_library),label:const Text('ছবি নির্বাচন')),if(image!=null)TextButton(onPressed:()async{await store.delete(key:imageStoreKey);if(mounted)setState((){image=null;imagePath=null;});},child:const Text('Remove'))]),
- TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)')),
- const SizedBox(height:12),SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:sending?null:submit,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),label:Text(sending?'পাঠানো হচ্ছে...':(canPublish?'Publish করুন':'Review-এর জন্য পাঠান'))))
- ]))))));}
- Future<void> setupPushNotifications() async {
+ Future<void> openComposer()async{
+  categoryId=null;
+  try{
+   await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setDialogState){
+    _composerRefresh=()=>setDialogState((){});
+    return Dialog(insetPadding:const EdgeInsets.all(14),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520,maxHeight:850),child:SingleChildScrollView(padding:const EdgeInsets.all(18),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+     Row(children:[const Expanded(child:Text('নতুন নিউজ',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),IconButton(onPressed:()=>Navigator.pop(d),icon:const Icon(Icons.close))]),
+     const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
+     TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
+     TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
+     TextFormField(controller:body,minLines:6,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
+     DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),validator:(v)=>v==null?'Category নির্বাচন করুন':null,onChanged:(v)=>setDialogState(()=>categoryId=v)),const SizedBox(height:14),
+     const Text('Featured Image (Optional)'),const SizedBox(height:8),
+     if(image!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(image!,height:160,width:double.infinity,fit:BoxFit.cover)),
+     if(image==null)const Text('কোনো ছবি নির্বাচন করা হয়নি',style:TextStyle(color:muted)),
+     Row(children:[OutlinedButton.icon(onPressed:canUpload?pick:null,icon:const Icon(Icons.photo_library),label:const Text('ছবি নির্বাচন')),if(image!=null)TextButton(onPressed:()async{await store.delete(key:imageStoreKey);if(mounted){setState((){image=null;imagePath=null;});setDialogState((){});}},child:const Text('Remove'))]),
+     TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)')),
+     const SizedBox(height:12),SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:sending?null:submit,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),label:Text(sending?'পাঠানো হচ্ছে...':(canPublish?'Publish করুন':'Review-এর জন্য পাঠান'))))
+    ])))));
+   }));
+  }finally{_composerRefresh=null;}
+ }
+Future<void> setupPushNotifications() async {
   try {
    final messaging=FirebaseMessaging.instance;
    await messaging.requestPermission(alert:true,badge:true,sound:true);
@@ -204,6 +214,7 @@ class _WorkspaceState extends State<Workspace>{
    await store.write(key:imageStoreKey,value:cropped.path);
    if(!mounted)return;
    setState((){image=cropped;imagePath=cropped.path;});
+   _composerRefresh?.call();
    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবি প্রস্তুত। এখন নিউজ পাঠাতে পারবেন।')));
   }catch(e){
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));
@@ -231,7 +242,7 @@ Future<void>submit()async{
  final selected=image??(imagePath==null?null:File(imagePath!));
  if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}
  if(selected!=null&&!canUpload){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া Post করতে পারবেন।')));return;}
- setState(()=>sending=true);
+ setState(()=>sending=true);_composerRefresh?.call();
  try{
   final title=headline.text.trim();
   final fields={'title':title,'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString(),'imageCaption':imageCaption.text.trim()};
@@ -241,7 +252,7 @@ Future<void>submit()async{
   await refresh();
   if(mounted){final p=Map<String,dynamic>.from(r['post']??{});await showResultDialog(title:title,published:p['status']=='publish',url:p['url']?.toString());}
  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
- finally{if(mounted)setState(()=>sending=false);}
+ finally{if(mounted){setState(()=>sending=false);_composerRefresh?.call();}}
 }
 Future<void>publishPost(Map<String,dynamic>p)async{
  try{
