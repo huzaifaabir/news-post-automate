@@ -182,12 +182,34 @@ Future<void>editPost(Map<String,dynamic>p)async{
  Row(children:[OutlinedButton.icon(onPressed:canUpload?pick:null,icon:const Icon(Icons.photo_library),label:const Text('ছবি নির্বাচন')),if(image!=null)TextButton(onPressed:()async{await store.delete(key:imageStoreKey);if(mounted)setState((){image=null;imagePath=null;});},child:const Text('Remove'))]),
  TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)')),
  if(!canUpload)const Text('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া নিউজ পাঠাতে পারবেন।',style:TextStyle(color:Colors.orangeAccent)),
- const SizedBox(height:12),SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:sending?null:submit,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),label:Text(sending?(image!=null?'Uploading image & submitting...':'Submitting news...'):(canPublish?'Publish করুন':'Review-এর জন্য পাঠান')))
+  const SizedBox(height:12),
+  SizedBox(width:double.infinity,child:FilledButton.icon(
+   onPressed:sending?null:submit,
+   icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),
+   label:Text(sending?(image!=null?'Uploading image & submitting...':'Submitting news...'):(canPublish?'Publish করুন':'Review-এর জন্য পাঠান')),
+  )),
  ])))):const SizedBox.shrink(key:ValueKey('no-composer'))),
  Container(margin:const EdgeInsets.only(top:6),padding:const EdgeInsets.all(19),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFE32636),Color(0xFFB9162A)],begin:Alignment.topLeft,end:Alignment.bottomRight),borderRadius:BorderRadius.circular(20),boxShadow:[BoxShadow(color:accent.withOpacity(.16),blurRadius:18,offset:const Offset(0,8))]),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('নিউজ ডেস্কে স্বাগতম',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800)),const SizedBox(height:5),Text('আপনার সংবাদ প্রকাশ ও পরিচালনা করুন',style:TextStyle(color:Colors.white.withOpacity(.88),fontSize:12))])),Container(width:46,height:46,decoration:BoxDecoration(color:Colors.white.withOpacity(.16),borderRadius:BorderRadius.circular(15)),child:const Icon(Icons.edit_note_rounded,color:Colors.white,size:29))])),
  const SizedBox(height:13),Row(children:[statCard('মোট নিউজ',posts.length,Icons.article_outlined),const SizedBox(width:9),statCard('প্রকাশিত',publishedCount,Icons.check_circle_outline),const SizedBox(width:9),statCard('পেন্ডিং',pendingCount,Icons.hourglass_empty,pending:true)]),
  const SizedBox(height:22),Row(children:[const Expanded(child:Text('সাম্প্রতিক নিউজ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('রিফ্রেশ'))]),
  if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এখনো কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),
- ...posts.map((raw){final p=Map<String,dynamic>.from(raw);final live=p['status']=='publish';return Card(child:ListTile(onTap:()=>live?copyNewsLink(p):showDetails(p),leading:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),title:Text(p['title']??''),subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\\n${p['date']??''}'),isThreeLine:true,trailing:IconButton(tooltip:live?'লিংক কপি':'বিস্তারিত দেখুন',onPressed:()=>live?copyNewsLink(p):showDetails(p),icon:Icon(live?Icons.copy_rounded:Icons.chevron_right)))));})
+  ...posts.map((raw) {
+   final p=Map<String,dynamic>.from(raw);
+   final live=p['status']=='publish';
+   return Card(
+    child:ListTile(
+     onTap:()=>live?copyNewsLink(p):showDetails(p),
+     leading:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),
+     title:Text(p['title']??''),
+     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\\n${p['date']??''}'),
+     isThreeLine:true,
+     trailing:IconButton(
+      tooltip:live?'লিংক কপি':'বিস্তারিত দেখুন',
+      onPressed:()=>live?copyNewsLink(p):showDetails(p),
+      icon:Icon(live?Icons.copy_rounded:Icons.chevron_right),
+     ),
+    ),
+   );
+  }),
  ])),floatingActionButton:FloatingActionButton(onPressed:()=>setState(()=>showComposer=true),shape:const CircleBorder(),child:const Icon(Icons.add_rounded,size:30)));
  }
