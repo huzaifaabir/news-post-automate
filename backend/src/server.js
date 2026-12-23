@@ -21,11 +21,11 @@ async function login(portal){
  // This avoids browser login cookies and REST nonce checks that commonly fail
  // behind WordPress security/cache plugins on Android clients.
  const sessionUrl=new URL('/wp-json/npa/v1/session',site);
- const r=await fetch(sessionUrl,{method:'POST',headers:{'content-type':'application/json','accept':'application/json','user-agent':'NewsPostAutomate/1.1'},body:JSON.stringify({username:portal.adminEmail,password}),signal:AbortSignal.timeout(25000)});
+ const r=await fetch(sessionUrl,{method:'POST',headers:{'content-type':'application/json','accept':'application/json','user-agent':'OdhikarNews/2.0'},body:JSON.stringify({username:portal.adminEmail,password}),signal:AbortSignal.timeout(25000)});
  const data=await r.json().catch(()=>({}));
  if(!r.ok||!data.token){
    const detail=data.message||data.code||'WordPress connector session could not be created.';
-   throw Error('WordPress Connector login failed (HTTP '+r.status+'): '+String(detail).slice(0,220)+'। Connector plugin 1.1.0 ইনস্টল/আপডেট করুন।');
+   throw Error('WordPress Connector login failed (HTTP '+r.status+'): '+String(detail).slice(0,220)+'। Connector plugin 1.2.0 ইনস্টল/আপডেট করুন।');
  }
  const headers={Authorization:'Bearer '+data.token,'accept':'application/json','user-agent':'NewsPostAutomate/1.1'};
  const me=await fetch(new URL('/wp-json/npa/v1/site',site),{headers,signal:AbortSignal.timeout(20000)});
