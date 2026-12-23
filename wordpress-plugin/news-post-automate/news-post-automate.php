@@ -272,9 +272,17 @@ final class NPA_Connector {
         foreach ($query->posts as $post) {
             $cats = get_the_category($post->ID);
             $thumb = get_post_thumbnail_id($post->ID);
+            $author = get_userdata((int) $post->post_author);
+            $author_first = $author ? (string) get_user_meta($author->ID, 'first_name', true) : '';
+            $author_last = $author ? (string) get_user_meta($author->ID, 'last_name', true) : '';
+            if ($author_first === '' && $author) $author_first = (string) $author->first_name;
+            if ($author_last === '' && $author) $author_last = (string) $author->last_name;
             $items[] = [
                 'id' => (int) $post->ID,
                 'author_id' => (int) $post->post_author,
+                'author_first_name' => $author_first,
+                'author_last_name' => $author_last,
+                'author_display_name' => $author ? (string) $author->display_name : '',
                 'title' => get_the_title($post->ID),
                 'content' => $post->post_content,
                 'status' => get_post_status($post->ID),
@@ -284,6 +292,7 @@ final class NPA_Connector {
                 'category_name' => !empty($cats) ? $cats[0]->name : '',
                 'featured_media' => (int) $thumb,
                 'image_url' => $thumb ? (string) (wp_get_attachment_image_url($thumb, 'large') ?: wp_get_attachment_url($thumb)) : '',
+                'image_full_url' => $thumb ? (string) (wp_get_attachment_image_url($thumb, 'full') ?: wp_get_attachment_url($thumb)) : '',
                 'image_caption' => $thumb ? (string) get_post_field('post_excerpt', $thumb) : '',
                 'can_edit' => current_user_can('edit_post', $post->ID),
                 'can_delete' => current_user_can('delete_post', $post->ID)
