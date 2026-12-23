@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -12,7 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await Firebase.initializeApp(); runApp(const App()); }
 const api='https://news-post-automate-api.onrender.com';
-const bg=Color(0xFFF7F7F8),panel=Colors.white,accent=Color(0xFFE32636),muted=Color(0xFF77777F);
+const bg=Colors.white,panel=Colors.white,accent=Color(0xFF0C373D),muted=Color(0xFF667477);
 const store=FlutterSecureStorage();
 
 class Api{
@@ -32,19 +33,29 @@ class Api{
 }
 class App extends StatelessWidget{
  const App({super.key});
- @override Widget build(BuildContext c)=>MaterialApp(title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,surface:panel),useMaterial3:true,visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
+ @override Widget build(BuildContext c)=>MaterialApp(title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,surface:panel),useMaterial3:true,textTheme:GoogleFonts.tiroBanglaTextTheme(),visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
 }
 class Gate extends StatefulWidget{const Gate({super.key});@override State<Gate>createState()=>_GateState();}
 class _GateState extends State<Gate>{
- bool ready=false;
+ bool ready=false;Map<String,dynamic>? savedPortal;
  @override void initState(){super.initState();init();}
  Future<void>init()async{
   var id=await store.read(key:'installation_id');
   if(id==null){final r=Random.secure();id=List.generate(32,(_)=>r.nextInt(16).toRadixString(16)).join();await store.write(key:'installation_id',value:id);}
   Api.installationId=id;
+  try{
+   final saved=await store.read(key:'active_portal');
+   if(saved!=null){
+    final cached=Map<String,dynamic>.from(jsonDecode(saved) as Map);
+    final list=await Api.call('/api/portals');
+    final portals=(list['portals'] as List? ?? const []).map((x)=>Map<String,dynamic>.from(x as Map)).toList();
+    for(final p in portals){if((p['id']??p['_id']).toString()==(cached['id']??cached['_id']).toString()){savedPortal=p;break;}}
+    if(savedPortal==null)await store.delete(key:'active_portal');
+   }
+  }catch(e){debugPrint('Saved login restore failed: $e');}
   if(mounted)setState(()=>ready=true);
  }
- @override Widget build(BuildContext c)=>ready?const Home():const Scaffold(body:Center(child:CircularProgressIndicator()));
+ @override Widget build(BuildContext c)=>!ready?const Scaffold(body:Center(child:CircularProgressIndicator())):savedPortal!=null?Workspace(key:ValueKey('workspace-${savedPortal!['id']}'),portal:savedPortal!):const Home();
 }
 class Home extends StatefulWidget{const Home({super.key});@override State<Home>createState()=>_HomeState();}
 class _HomeState extends State<Home>{
@@ -60,7 +71,9 @@ class _HomeState extends State<Home>{
    final r=await Api.call('/api/portals',method:'POST',body:{'siteUrl':'https://odhikar.news','adminSlug':'/wp-login.php','platform':'wordpress','adminEmail':e,'password':p});
    final raw=r['portal'];if(raw==null)throw Exception('ওয়েবসাইট থেকে লগইন তথ্য পাওয়া যায়নি।');
    if(!mounted)return;
-   await Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>Workspace(portal:Map<String,dynamic>.from(raw))));
+   final portal=Map<String,dynamic>.from(raw);
+   await store.write(key:'active_portal',value:jsonEncode(portal));
+   await Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>Workspace(portal:portal)));
   }catch(e){if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ','').replaceAll('WordPress Connector login failed (HTTP 401):','ইমেইল অথবা পাসওয়ার্ড সঠিক নয়:'));}
   finally{if(mounted)setState(()=>busy=false);}
  }
@@ -112,6 +125,12 @@ class _WorkspaceState extends State<Workspace>{
   }catch(_){}
  }
  @override void dispose(){headline.dispose();subtitle.dispose();body.dispose();imageCaption.dispose();super.dispose();}
+ Future<void>logout()async{
+  try{await Api.call('/api/portals/$pid/device-token',method:'DELETE');}catch(_){}
+  await store.delete(key:'active_portal');
+  if(!mounted)return;
+  Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const Home()),(route)=>false);
+ }
  Future<void>refresh()async{setState(()=>loading=true);try{final a=await Api.call('/api/portals/$pid/categories');final b=await Api.call('/api/portals/$pid/posts');categories=a['categories']??[];posts=b['posts']??[];canPublish=b['canPublish']==true;canUpload=widget.portal['platform']=='wordpress'?b['canUpload']==true:true;canDelete=b['canDelete']==true;error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
  Future<void>pick()async{try{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:88);if(x==null)return;final selected=File(x.path);if(!await selected.exists()){throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');}if(await selected.length()>8*1024*1024){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবির সাইজ ৮ MB-এর বেশি হতে পারবে না।')));return;}await store.write(key:imageStoreKey,value:selected.path);if(!mounted)return;setState((){image=selected;imagePath=selected.path;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));}}
  Future<void>showResultDialog({required String title,required bool published,String? url})async{
@@ -185,7 +204,7 @@ Future<void>editPost(Map<String,dynamic>p)async{
  void copyNewsLink(Map<String,dynamic> p){final url=(p['url']??'').toString();if(url.isEmpty)return;Clipboard.setData(ClipboardData(text:url));ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নিউজ লিংক কপি হয়েছে।')));}
  Future<void>removePost(Map<String,dynamic>p)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নিউজ Delete করবেন?'),content:Text(p['title']??''),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))]));if(ok!=true)return;try{await Api.call('/api/portals/$pid/posts/${p['id']}',method:'DELETE');await refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
  void showDetails(Map<String,dynamic>p)=>showDialog(context:context,builder:(c)=>AlertDialog(title:Row(children:[const Expanded(child:Text('News Details')),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))]),content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(p['title']??'',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:10),Text('Status: ${status(p['status'])}'),Text('Category: ${p['categoryName']??'—'}'),Text('Date: ${p['date']??'—'}'),const SizedBox(height:12),const Text('সংবাদের বিস্তারিত',style:TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:6),SelectableText((p['content']??'').toString().replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&nbsp;',' ').trim()),if((p['imageCaption']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:10),child:Text('ছবির ক্যাপশন: ${p['imageCaption']}')),if(p['status']=='publish'&&p['url']!=null)SelectableText(p['url']),if(p['status']!='publish')const Text('Administrator-এর approval-এর অপেক্ষায় আছে।')])),actions:[if(p['canEdit']==true)TextButton(onPressed:(){Navigator.pop(c);editPost(p);},child:const Text('Edit')),if(p['status']=='pending'&&canPublish)FilledButton(onPressed:(){Navigator.pop(c);publishPost(p);},child:const Text('Publish')),if(p['status']=='publish'&&p['url']!=null)TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:p['url'].toString())),child:const Text('Copy Link')),if(p['status']=='publish'&&p['url']!=null)FilledButton(onPressed:()async{final u=Uri.tryParse(p['url'].toString());if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('Open News')),if(p['canDelete']==true)TextButton(onPressed:(){Navigator.pop(c);removePost(p);},child:const Text('Delete'))]));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[const Text('অধিকার অ্যাডমিন',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(roleLabel,style:const TextStyle(fontSize:11,color:accent,fontWeight:FontWeight.w700))]),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,28),children:[
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[const Text('অধিকার অ্যাডমিন',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(roleLabel,style:const TextStyle(fontSize:11,color:accent,fontWeight:FontWeight.w700))]),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh)),IconButton(tooltip:'লগআউট',onPressed:logout,icon:const Icon(Icons.logout_rounded))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,28),children:[
  AnimatedSwitcher(duration:const Duration(milliseconds:220),switchInCurve:Curves.easeOutCubic,child:showComposer?Card(key:const ValueKey('composer'),child:Padding(padding:const EdgeInsets.all(16),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  Row(children:[const Expanded(child:Text('নতুন নিউজ',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),IconButton(onPressed:()=>setState(()=>showComposer=false),icon:const Icon(Icons.close))]),const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
  TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
@@ -203,7 +222,7 @@ Future<void>editPost(Map<String,dynamic>p)async{
    label:Text(sending?(image!=null?'Uploading image & submitting...':'Submitting news...'):(canPublish?'Publish করুন':'Review-এর জন্য পাঠান')),
   )),
  ])))):const SizedBox.shrink(key:ValueKey('no-composer'))),
- Container(margin:const EdgeInsets.only(top:6),padding:const EdgeInsets.all(19),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFE32636),Color(0xFFB9162A)],begin:Alignment.topLeft,end:Alignment.bottomRight),borderRadius:BorderRadius.circular(20),boxShadow:[BoxShadow(color:accent.withOpacity(.16),blurRadius:18,offset:const Offset(0,8))]),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('নিউজ ডেস্কে স্বাগতম',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800)),const SizedBox(height:5),Text('আপনার সংবাদ প্রকাশ ও পরিচালনা করুন',style:TextStyle(color:Colors.white.withOpacity(.88),fontSize:12))])),Container(width:46,height:46,decoration:BoxDecoration(color:Colors.white.withOpacity(.16),borderRadius:BorderRadius.circular(15)),child:const Icon(Icons.edit_note_rounded,color:Colors.white,size:29))])),
+ Container(margin:const EdgeInsets.only(top:6),padding:const EdgeInsets.all(19),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF0C373D),Color(0xFF164F55)],begin:Alignment.topLeft,end:Alignment.bottomRight),borderRadius:BorderRadius.circular(20),boxShadow:[BoxShadow(color:accent.withOpacity(.16),blurRadius:18,offset:const Offset(0,8))]),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('নিউজ ডেস্কে স্বাগতম',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800)),const SizedBox(height:5),Text('আপনার সংবাদ প্রকাশ ও পরিচালনা করুন',style:TextStyle(color:Colors.white.withOpacity(.88),fontSize:12))])),Container(width:46,height:46,decoration:BoxDecoration(color:Colors.white.withOpacity(.16),borderRadius:BorderRadius.circular(15)),child:const Icon(Icons.edit_note_rounded,color:Colors.white,size:29))])),
  const SizedBox(height:13),Row(children:[statCard('মোট নিউজ',posts.length,Icons.article_outlined),const SizedBox(width:9),statCard('প্রকাশিত',publishedCount,Icons.check_circle_outline),const SizedBox(width:9),statCard('পেন্ডিং',pendingCount,Icons.hourglass_empty,pending:true)]),
  const SizedBox(height:22),Row(children:[const Expanded(child:Text('সাম্প্রতিক নিউজ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('রিফ্রেশ'))]),
  if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এখনো কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),
@@ -212,16 +231,16 @@ Future<void>editPost(Map<String,dynamic>p)async{
    final live=p['status']=='publish';
    return Card(
     child:ListTile(
-     onTap:()=>live?copyNewsLink(p):showDetails(p),
+     onTap:()=>showDetails(p),
      leading:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),
      title:Text(p['title']??''),
      subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\
 ${p['date']??''}'),
      isThreeLine:true,
      trailing:IconButton(
-      tooltip:live?'লিংক কপি':'বিস্তারিত দেখুন',
-      onPressed:()=>live?copyNewsLink(p):showDetails(p),
-      icon:Icon(live?Icons.copy_rounded:Icons.chevron_right),
+      tooltip:'বিস্তারিত ও পরিচালনা',
+      onPressed:()=>showDetails(p),
+      icon:const Icon(Icons.chevron_right),
      ),
     ),
    );
