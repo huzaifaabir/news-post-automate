@@ -6,7 +6,7 @@ const portalSchema=new mongoose.Schema({
   adminEmail:{type:String,required:true},adminEmailLower:{type:String,required:true,lowercase:true},
   credential:{iv:{type:String,required:true},tag:{type:String,required:true},data:{type:String,required:true}},
   connectionStatus:{type:String,enum:['unverified','connected','failed'],default:'unverified'},
-  canEditPosts:{type:Boolean,default:false},lastCheckedAt:{type:Date,default:null}
+  canEditPosts:{type:Boolean,default:false},canPublishPosts:{type:Boolean,default:false},canUploadFiles:{type:Boolean,default:false},roles:{type:[String],default:[]},lastCheckedAt:{type:Date,default:null}
 },{timestamps:true});
 portalSchema.index({installationId:1,adminEmailLower:1,scopeVersion:1},{unique:true,partialFilterExpression:{scopeVersion:2}});
 const postSchema=new mongoose.Schema({
