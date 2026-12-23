@@ -76,8 +76,8 @@ app.get('/api/portals/:id/posts',requireDevice,getPortal,async(req,res,next)=>{t
  const remote=await fetch(new URL('/wp-json/npa/v1/posts',session.site),{headers:session.headers,signal:AbortSignal.timeout(25000)});
  const data=await remote.json().catch(()=>({}));
  if(!remote.ok)throw Error(data.message||'WordPress news list পাওয়া যায়নি। Plugin 1.2.0 আপডেট করুন।');
- const posts=(data.posts||[]).map(p=>({id:String(p.id),title:p.title,status:p.status,url:p.url,date:p.date,categoryName:p.category_name||'',categoryId:p.category_id||0,content:p.content||'',hasImage:!!p.featured_media,imageCaption:p.image_caption||'',canEdit:p.can_edit===true,canDelete:p.can_delete===true}));
- res.json({posts,canPublish:session.canPublish,canUpload:session.canUpload,canDelete:session.canDelete,roles:session.roles});
+ const posts=(data.posts||[]).map(p=>({id:String(p.id),title:p.title,status:p.status,url:p.url,date:p.date,categoryName:p.category_name||'',categoryId:p.category_id||0,content:p.content||'',hasImage:!!p.featured_media,imageUrl:p.image_url||'',imageCaption:p.image_caption||'',canEdit:p.can_edit===true,canDelete:p.can_delete===true}));
+ res.json({posts,counts:data.counts||{},canPublish:session.canPublish,canUpload:session.canUpload,canDelete:session.canDelete,roles:session.roles});
 }catch(e){next(e);}});
 
 app.put('/api/portals/:id/posts/:postId',requireDevice,postLimiter,getPortal,async(req,res,next)=>{try{
