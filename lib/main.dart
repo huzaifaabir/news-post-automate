@@ -321,7 +321,7 @@ Future<void>editPost(Map<String,dynamic>p)async{
    return Card(
     child:ListTile(
      onTap:()=>showDetails(p),
-     leading:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),
+     leading:(p['imageUrl']??'').toString().startsWith('http')?ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.network(p['imageUrl'].toString(),width:64,height:64,fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange)))):Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),
      title:Text(p['title']??''),
      subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\n${p['date']??''}'),
      isThreeLine:true,
