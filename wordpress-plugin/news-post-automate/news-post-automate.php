@@ -205,16 +205,16 @@ final class NPA_Connector {
         $last = sanitize_text_field((string) $request->get_param('last_name'));
         $display = sanitize_text_field((string) $request->get_param('display_name'));
         $password = (string) $request->get_param('new_password');
+        $avatar_id = absint($request->get_param('avatar_id'));
+        if ($password !== '' && strlen($password) < 8) return new WP_Error('npa_weak_password', 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।', ['status' => 400]);
         $allowed = array_unique(array_filter([trim($first . ' ' . $last), $user->user_nicename, $user->user_login, $user->display_name]));
         if ($display === '' || !in_array($display, $allowed, true)) {
             return new WP_Error('npa_invalid_display_name', 'Display name তালিকা থেকে নির্বাচন করুন।', ['status' => 400]);
         }
         $result = wp_update_user(['ID' => $user->ID, 'first_name' => $first, 'last_name' => $last, 'display_name' => $display]);
         if (is_wp_error($result)) return $result;
-        if ($password !== '') {
-            if (strlen($password) < 8) return new WP_Error('npa_weak_password', 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।', ['status' => 400]);
-            wp_set_password($password, $user->ID);
-        }
+        if ($avatar_id && get_post_type($avatar_id) === 'attachment') update_user_meta($user->ID, 'npa_profile_avatar_id', $avatar_id);
+        if ($password !== '') wp_set_password($password, $user->ID);
         return self::get_profile();
     }
 
