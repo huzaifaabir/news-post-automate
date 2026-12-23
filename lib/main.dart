@@ -2,13 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-void main()=>runApp(const App());
+Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await Firebase.initializeApp(); runApp(const App()); }
 const api='https://news-post-automate-api.onrender.com';
 const bg=Color(0xFFF7F7F8),panel=Colors.white,accent=Color(0xFFE32636),muted=Color(0xFF77777F);
 const store=FlutterSecureStorage();
@@ -88,7 +90,18 @@ class _WorkspaceState extends State<Workspace>{
  List<dynamic>categories=[],posts=[];String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,showComposer=false,canPublish=false,canUpload=true,canDelete=false;String?error;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();restoreSelectedImage();refresh();}
+ @override void initState(){super.initState();restoreSelectedImage();refresh();setupPushNotifications();}
+ Future<void> setupPushNotifications() async {
+  try {
+   final messaging=FirebaseMessaging.instance;
+   await messaging.requestPermission(alert:true,badge:true,sound:true);
+   final token=await messaging.getToken();
+   if(token!=null&&token.isNotEmpty){await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});}
+   messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(_){}});
+   FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
+   final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
+  } catch(e) { debugPrint('Push notification setup failed: $e'); }
+ }
  Future<void>restoreSelectedImage()async{
   try{
    final saved=await store.read(key:imageStoreKey);
