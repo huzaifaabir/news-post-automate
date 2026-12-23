@@ -8,7 +8,7 @@ const portalSchema=new mongoose.Schema({
   connectionStatus:{type:String,enum:['unverified','connected','failed'],default:'unverified'},
   canEditPosts:{type:Boolean,default:false},canPublishPosts:{type:Boolean,default:false},canUploadFiles:{type:Boolean,default:false},roles:{type:[String],default:[]},lastCheckedAt:{type:Date,default:null}
 },{timestamps:true});
-portalSchema.index({installationId:1,adminEmailLower:1,scopeVersion:1},{unique:true,partialFilterExpression:{scopeVersion:2}});
+portalSchema.index({installationId:1,siteUrl:1,adminEmailLower:1,scopeVersion:1},{unique:true,partialFilterExpression:{scopeVersion:2}});
 const postSchema=new mongoose.Schema({
   installationId:{type:String,required:true,index:true},portalId:{type:mongoose.Schema.Types.ObjectId,ref:'Portal',required:true,index:true},
   wpPostId:{type:String,required:true},title:{type:String,required:true},status:{type:String,enum:['pending','publish','draft','future','private'],required:true},
