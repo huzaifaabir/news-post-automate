@@ -39,12 +39,20 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate launcher icon when provided
+        run: |
+          if [ -f assets/app_icon.png ]; then
+            dart run flutter_launcher_icons
+          else
+            echo "No assets/app_icon.png supplied yet; using the default launcher icon."
+          fi
+
       - name: Build release APK
         run: flutter build apk --release
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: news-post-automate-apk
+          name: odhikar-admin-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
