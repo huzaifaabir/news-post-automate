@@ -1,7 +1,7 @@
 name: news_post_automate
 description: News Post Automate Android application.
 publish_to: "none"
-version: 2.1.0+4
+version: 2.1.0+5
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -31,5 +31,5 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/logo white.png"
-  adaptive_icon_background: "#E32636"
+  adaptive_icon_background: "#0C373D"
   adaptive_icon_foreground: "assets/logo white.png"
