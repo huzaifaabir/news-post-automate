@@ -129,10 +129,72 @@ class _WorkspaceState extends State<Workspace>{
  @override void dispose(){headline.dispose();subtitle.dispose();body.dispose();super.dispose();}
  Future<void>refresh()async{setState(()=>loading=true);try{final a=await Api.call('/api/portals/$pid/categories');final b=await Api.call('/api/portals/$pid/posts');categories=a['categories']??[];posts=b['posts']??[];canPublish=b['canPublish']==true;canUpload=widget.portal['platform']=='wordpress'?b['canUpload']==true:true;canDelete=b['canDelete']==true;error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
  Future<void>pick()async{try{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:88);if(x==null)return;final selected=File(x.path);if(!await selected.exists()){throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');}if(await selected.length()>8*1024*1024){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবির সাইজ ৮ MB-এর বেশি হতে পারবে না।')));return;}await store.write(key:imageStoreKey,value:selected.path);if(!mounted)return;setState((){image=selected;imagePath=selected.path;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));}}
- Future<void>submit()async{if(!form.currentState!.validate())return;final selected=image??(imagePath==null?null:File(imagePath!));if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}if(selected!=null&&!canUpload){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া Post করতে পারবেন।')));return;}setState(()=>sending=true);try{final fields={'title':headline.text.trim(),'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString()};final r=selected!=null?await Api.upload('/api/portals/$pid/posts',fields,selected):await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);headline.clear();subtitle.clear();body.clear();await store.delete(key:imageStoreKey);setState((){image=null;imagePath=null;});await refresh();if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(r['post']?['status']=='publish'?'নিউজ Published হয়েছে।':'নিউজ Pending Review-তে পাঠানো হয়েছে।')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>sending=false);}}
+ Future<void>showResultDialog({required String title,required bool published,String? url})async{
+ if(!mounted)return;
+ await showDialog<void>(context:context,builder:(d)=>AlertDialog(
+  icon:Icon(published?Icons.check_circle:Icons.hourglass_top,color:published?Colors.green:Colors.orange,size:38),
+  title:Text(published?'নিউজ প্রকাশিত হয়েছে':'নিউজ পাঠানো হয়েছে'),
+  content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+   Text(title),
+   const SizedBox(height:12),
+   Text(published?'নিউজটি অধিকার নিউজ ওয়েবসাইটে প্রকাশিত হয়েছে।':'নিউজটি Pending Review-তে আছে। অনুমোদনের পর প্রকাশিত হবে।'),
+   if(published&&url!=null&&url.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:SelectableText(url))
+  ]),
+  actions:[
+   if(published&&url!=null&&url.isNotEmpty)TextButton.icon(onPressed:(){Clipboard.setData(ClipboardData(text:url));ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নিউজ লিংক কপি হয়েছে।')));},icon:const Icon(Icons.copy),label:const Text('লিংক কপি')),
+   TextButton(onPressed:()=>Navigator.pop(d),child:const Text('বন্ধ করুন')),
+   if(published&&url!=null&&url.isNotEmpty)FilledButton(onPressed:()async{final u=Uri.tryParse(url);if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('নিউজ দেখুন'))
+  ]));
+}
+Future<void>submit()async{
+ if(!form.currentState!.validate())return;
+ final selected=image??(imagePath==null?null:File(imagePath!));
+ if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}
+ if(selected!=null&&!canUpload){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া Post করতে পারবেন।')));return;}
+ setState(()=>sending=true);
+ try{
+  final title=headline.text.trim();
+  final fields={'title':title,'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString()};
+  final r=selected!=null?await Api.upload('/api/portals/$pid/posts',fields,selected):await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);
+  headline.clear();subtitle.clear();body.clear();await store.delete(key:imageStoreKey);setState(()=>{image=null,imagePath=null});
+  await refresh();
+  if(mounted){final p=Map<String,dynamic>.from(r['post']??{});await showResultDialog(title:title,published:p['status']=='publish',url:p['url']?.toString());}
+ }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+ finally{if(mounted)setState(()=>sending=false);}
+}
+Future<void>publishPost(Map<String,dynamic>p)async{
+ try{
+  final r=await Api.call('/api/portals/$pid/posts/${p['id']}/publish',method:'POST');
+  await refresh();
+  if(mounted)await showResultDialog(title:(r['post']?['title']??p['title']??'নিউজ').toString(),published:true,url:r['post']?['url']?.toString());
+ }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+}
+Future<void>editPost(Map<String,dynamic>p)async{
+ final t=TextEditingController(text:(p['title']??'').toString());
+ final c=TextEditingController(text:(p['content']??'').toString().replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim());
+ String cat=(p['categoryId']??0).toString();
+ final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(
+  title:const Text('নিউজ সম্পাদনা'),
+  content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+   TextField(controller:t,decoration:const InputDecoration(labelText:'Headline')),
+   const SizedBox(height:12),
+   TextField(controller:c,minLines:7,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ')),
+   const SizedBox(height:12),
+   DropdownButtonFormField<String>(value:cat=='0'?null:cat,decoration:const InputDecoration(labelText:'Category'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v){if(v!=null)setD(()=>cat=v);})
+  ]))),
+  actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('সংরক্ষণ'))]
+ )));
+ if(ok!=true){t.dispose();c.dispose();return;}
+ try{
+  await Api.call('/api/portals/$pid/posts/${p['id']}',method:'PUT',body:{'title':t.text.trim(),'content':c.text.trim(),'categoryId':cat});
+  await refresh();
+  if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নিউজ আপডেট হয়েছে।')));
+ }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+ t.dispose();c.dispose();
+}
  String status(dynamic s)=>s=='publish'?'Published':s=='pending'?'Pending Review':s.toString();
  Future<void>removePost(Map<String,dynamic>p)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নিউজ Delete করবেন?'),content:Text(p['title']??''),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))]));if(ok!=true)return;try{await Api.call('/api/portals/$pid/posts/${p['id']}',method:'DELETE');await refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
- void showDetails(Map<String,dynamic>p)=>showDialog(context:context,builder:(c)=>AlertDialog(title:Row(children:[const Expanded(child:Text('News Details')),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))]),content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(p['title']??'',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:10),Text('Status: ${status(p['status'])}'),Text('Category: ${p['categoryName']??'—'}'),Text('Date: ${p['date']??'—'}'),if(p['status']=='publish'&&p['url']!=null)SelectableText(p['url']),if(p['status']!='publish')const Text('Administrator-এর approval-এর অপেক্ষায় আছে।')])),actions:[if(p['status']=='publish'&&p['url']!=null)TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:p['url'].toString())),child:const Text('Copy Link')),if(p['status']=='publish'&&p['url']!=null)FilledButton(onPressed:()async{final u=Uri.tryParse(p['url'].toString());if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('Open News')),if(canDelete)TextButton(onPressed:(){Navigator.pop(c);removePost(p);},child:const Text('Delete'))]));
+ void showDetails(Map<String,dynamic>p)=>showDialog(context:context,builder:(c)=>AlertDialog(title:Row(children:[const Expanded(child:Text('News Details')),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))]),content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(p['title']??'',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:10),Text('Status: ${status(p['status'])}'),Text('Category: ${p['categoryName']??'—'}'),Text('Date: ${p['date']??'—'}'),if(p['status']=='publish'&&p['url']!=null)SelectableText(p['url']),if(p['status']!='publish')const Text('Administrator-এর approval-এর অপেক্ষায় আছে।')])),actions:[TextButton(onPressed:(){Navigator.pop(c);editPost(p);},child:const Text('Edit')),if(p['status']=='pending'&&canPublish)FilledButton(onPressed:(){Navigator.pop(c);publishPost(p);},child:const Text('Publish')),if(p['status']=='publish'&&p['url']!=null)TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:p['url'].toString())),child:const Text('Copy Link')),if(p['status']=='publish'&&p['url']!=null)FilledButton(onPressed:()async{final u=Uri.tryParse(p['url'].toString());if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('Open News')),if(canDelete)TextButton(onPressed:(){Navigator.pop(c);removePost(p);},child:const Text('Delete'))]));
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('অধিকার নিউজ'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  const Text('নতুন নিউজ / Add Post',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
