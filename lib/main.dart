@@ -180,9 +180,19 @@ class _WorkspaceState extends State<Workspace>{
  }
  Future<void>pick()async{
   try{
-   final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:100);
-   if(x==null)return;
-   final source=File(x.path);
+   XFile? selected;
+   try{
+    selected=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:100);
+   }catch(e){
+    debugPrint('Gallery picker returned with activity error: $e');
+   }
+   if(selected==null){
+    final lost=await ImagePicker().retrieveLostData();
+    if(!lost.isEmpty&&lost.files!=null&&lost.files!.isNotEmpty)selected=lost.files!.first;
+    if(selected==null&&lost.exception!=null)throw Exception(lost.exception);
+   }
+   if(selected==null)return;
+   final source=File(selected.path);
    if(!await source.exists())throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');
    if(!mounted)return;
    final cropped=await showDialog<File>(
@@ -194,9 +204,9 @@ class _WorkspaceState extends State<Workspace>{
    await store.write(key:imageStoreKey,value:cropped.path);
    if(!mounted)return;
    setState((){image=cropped;imagePath=cropped.path;});
-   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('আপনার নির্বাচিত অংশ ১০০০ × ৬৫০ পিক্সেলে তৈরি হয়েছে।')));
+   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবি প্রস্তুত। এখন নিউজ পাঠাতে পারবেন।')));
   }catch(e){
-   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি Crop করা যায়নি: $e')));
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));
   }
  }
  Future<void>showResultDialog({required String title,required bool published,String? url})async{
@@ -317,13 +327,23 @@ class CropEditorDialog extends StatefulWidget{
 class _CropEditorDialogState extends State<CropEditorDialog>{
  final GlobalKey _cropKey=GlobalKey();
  final TransformationController _transform=TransformationController();
- bool _saving=false;
+ late final Future<Size> _sourceSize;
+ bool _saving=false,_positioned=false;
  static const int _outW=1000,_outH=650;
+ @override void initState(){super.initState();_sourceSize=_readSourceSize();}
+ Future<Size> _readSourceSize()async{
+  final codec=await ui.instantiateImageCodec(await widget.source.readAsBytes());
+  final frame=await codec.getNextFrame();
+  final size=Size(frame.image.width.toDouble(),frame.image.height.toDouble());
+  frame.image.dispose();codec.dispose();
+  return size;
+ }
  @override void dispose(){_transform.dispose();super.dispose();}
  Future<void>_confirm()async{
   if(_saving)return;
   setState(()=>_saving=true);
   try{
+   await WidgetsBinding.instance.endOfFrame;
    final boundary=_cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
    if(boundary==null)throw Exception('Crop preview প্রস্তুত হয়নি।');
    final ui.Image shot=await boundary.toImage(pixelRatio:_outW/boundary.size.width);
@@ -334,16 +354,15 @@ class _CropEditorDialogState extends State<CropEditorDialog>{
    if(decoded==null)throw Exception('Crop করা ছবি পড়া যাচ্ছে না।');
    final resized=img.copyResize(decoded,width:_outW,height:_outH,interpolation:img.Interpolation.average);
    final output=File('${Directory.systemTemp.path}/odhikar_crop_${DateTime.now().microsecondsSinceEpoch}.jpg');
-   await output.writeAsBytes(img.encodeJpg(resized,quality:88),flush:true);
-   if(await output.length()>8*1024*1024)throw Exception('রিসাইজের পর ছবির সাইজ ৮ MB-এর বেশি।');
+   await output.writeAsBytes(img.encodeJpg(resized,quality:84),flush:true);
+   if(await output.length()>5*1024*1024)throw Exception('ছবির সাইজ ৫ MB-এর বেশি। অন্য ছবি বা কম রেজল্যুশনের ছবি ব্যবহার করুন।');
    if(mounted)Navigator.of(context).pop(output);
   }catch(e){
    if(mounted){setState(()=>_saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি তৈরি করা যায়নি: $e')));}
   }
  }
  @override Widget build(BuildContext context){
-  final maxW=MediaQuery.of(context).size.width-64;
-  final width=min(520.0,maxW);
+  final width=min(520.0,MediaQuery.of(context).size.width-64);
   final height=width*(_outH/_outW);
   return Dialog(
    insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:24),
@@ -352,33 +371,45 @@ class _CropEditorDialogState extends State<CropEditorDialog>{
     child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      const Text('ছবির অংশ নির্বাচন করুন',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
      const SizedBox(height:6),
-     const Text('দুই আঙুল দিয়ে Zoom করুন, এক আঙুল দিয়ে ছবি সরিয়ে পছন্দের অংশ ঠিক করুন।',style:TextStyle(color:muted,fontSize:13)),
+     const Text('ছবি আঙুল দিয়ে সরিয়ে পছন্দের জায়গায় রাখুন। দুই আঙুল দিয়ে Zoom করুন।',style:TextStyle(color:muted,fontSize:13)),
      const SizedBox(height:14),
-     Center(child:RepaintBoundary(
-      key:_cropKey,
-      child:ClipRect(
-       child:SizedBox(
-        width:width,
-        height:height,
-        child:InteractiveViewer(
-         transformationController:_transform,
-         minScale:1,
-         maxScale:5,
-         boundaryMargin:EdgeInsets.zero,
-         constrained:true,
-         panEnabled:true,
-         scaleEnabled:true,
-         clipBehavior:Clip.hardEdge,
-         child:SizedBox.expand(child:Image.file(widget.source,fit:BoxFit.cover)),
+     Center(child:FutureBuilder<Size>(
+      future:_sourceSize,
+      builder:(context,snapshot){
+       if(!snapshot.hasData)return SizedBox(width:width,height:height,child:const Center(child:CircularProgressIndicator()));
+       final sourceSize=snapshot.data!;
+       final cover=max(width/sourceSize.width,height/sourceSize.height);
+       final childW=sourceSize.width*cover,childH=sourceSize.height*cover;
+       if(!_positioned){
+        _positioned=true;
+        WidgetsBinding.instance.addPostFrameCallback((_){
+         if(mounted)_transform.value=Matrix4.translationValues((width-childW)/2,(height-childH)/2,0);
+        });
+       }
+       return RepaintBoundary(
+        key:_cropKey,
+        child:ClipRect(
+         child:SizedBox(
+          width:width,height:height,
+          child:InteractiveViewer(
+           transformationController:_transform,
+           minScale:1,maxScale:5,
+           boundaryMargin:EdgeInsets.zero,
+           constrained:false,
+           panEnabled:true,scaleEnabled:true,
+           clipBehavior:Clip.hardEdge,
+           child:SizedBox(width:childW,height:childH,child:Image.file(widget.source,width:childW,height:childH,fit:BoxFit.fill,filterQuality:FilterQuality.high)),
+          ),
+         ),
         ),
-       ),
-      ),
+       );
+      },
      )),
      const SizedBox(height:8),
      const Text('ফ্রেমের বাইরের অংশ বাদ যাবে • ১০০০ × ৬৫০ px',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
      const SizedBox(height:14),
      Row(children:[
-      Expanded(child:OutlinedButton.icon(onPressed:_saving?null:(){_transform.value=Matrix4.identity();},icon:const Icon(Icons.refresh),label:const Text('Reset'))),
+      Expanded(child:OutlinedButton.icon(onPressed:_saving?null:(){_transform.value=Matrix4.identity();_positioned=false;setState((){});},icon:const Icon(Icons.refresh),label:const Text('Reset'))),
       const SizedBox(width:10),
       Expanded(child:FilledButton.icon(onPressed:_saving?null:_confirm,icon:_saving?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.check),label:Text(_saving?'তৈরি হচ্ছে':'Confirm'))),
      ]),
