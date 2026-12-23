@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin Connector
  * Description: Secure REST API connector for the Odhikar Admin Android app.
- * Version: 1.3.0
+ * Version: 1.4.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -22,6 +22,16 @@ final class NPA_Connector {
             'methods' => 'POST',
             'callback' => [__CLASS__, 'create_session'],
             'permission_callback' => '__return_true'
+        ]);
+        register_rest_route(self::NS, '/profile', [
+            'methods' => 'GET',
+            'callback' => [__CLASS__, 'get_profile'],
+            'permission_callback' => [__CLASS__, 'can_access']
+        ]);
+        register_rest_route(self::NS, '/profile', [
+            'methods' => 'PUT',
+            'callback' => [__CLASS__, 'update_profile'],
+            'permission_callback' => [__CLASS__, 'can_access']
         ]);
         register_rest_route(self::NS, '/site', [
             'methods' => 'GET',
@@ -164,8 +174,48 @@ final class NPA_Connector {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '1.2.0'
+            'plugin_version' => '1.4.0'
         ]);
+    }
+
+    public static function get_profile() {
+        $user = self::app_user();
+        if (!$user) return new WP_Error('npa_unauthorized', 'Connector session expired.', ['status' => 401]);
+        $avatar_id = (int) get_user_meta($user->ID, 'npa_profile_avatar_id', true);
+        $avatar = $avatar_id ? wp_get_attachment_image_url($avatar_id, 'thumbnail') : get_avatar_url($user->ID, ['size' => 256]);
+        return rest_ensure_response([
+            'id' => (int) $user->ID,
+            'first_name' => (string) get_user_meta($user->ID, 'first_name', true),
+            'last_name' => (string) get_user_meta($user->ID, 'last_name', true),
+            'display_name' => (string) $user->display_name,
+            'display_name_options' => array_values(array_unique(array_filter([
+                trim($user->first_name . ' ' . $user->last_name),
+                $user->user_nicename,
+                $user->user_login,
+                $user->display_name
+            ]))),
+            'avatar_url' => $avatar ?: ''
+        ]);
+    }
+
+    public static function update_profile($request) {
+        $user = self::app_user();
+        if (!$user) return new WP_Error('npa_unauthorized', 'Connector session expired.', ['status' => 401]);
+        $first = sanitize_text_field((string) $request->get_param('first_name'));
+        $last = sanitize_text_field((string) $request->get_param('last_name'));
+        $display = sanitize_text_field((string) $request->get_param('display_name'));
+        $password = (string) $request->get_param('new_password');
+        $allowed = array_unique(array_filter([trim($first . ' ' . $last), $user->user_nicename, $user->user_login, $user->display_name]));
+        if ($display === '' || !in_array($display, $allowed, true)) {
+            return new WP_Error('npa_invalid_display_name', 'Display name তালিকা থেকে নির্বাচন করুন।', ['status' => 400]);
+        }
+        $result = wp_update_user(['ID' => $user->ID, 'first_name' => $first, 'last_name' => $last, 'display_name' => $display]);
+        if (is_wp_error($result)) return $result;
+        if ($password !== '') {
+            if (strlen($password) < 8) return new WP_Error('npa_weak_password', 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।', ['status' => 400]);
+            wp_set_password($password, $user->ID);
+        }
+        return self::get_profile();
     }
 
     public static function categories() {
