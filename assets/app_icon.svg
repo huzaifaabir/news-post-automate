@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11152F"/><stop offset="1" stop-color="#25215B"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8B5CF6"/><stop offset="1" stop-color="#EC4899"/></linearGradient><filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="28" stdDeviation="24" flood-color="#08091C" flood-opacity=".38"/></filter></defs>
+<rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+<circle cx="790" cy="220" r="170" fill="#7548D8" opacity=".13"/><circle cx="210" cy="830" r="190" fill="#E83F9B" opacity=".10"/>
+<g filter="url(#shadow)">
+<path d="M280 190h330l145 145v445a55 55 0 0 1-55 55H280a55 55 0 0 1-55-55V245a55 55 0 0 1 55-55z" fill="#F8FAFF"/>
+<path d="M610 190v105a40 40 0 0 0 40 40h105z" fill="#DDE3F4"/>
+<rect x="305" y="390" width="420" height="112" rx="28" fill="url(#accent)"/>
+<path d="M350 445h225" stroke="#fff" stroke-width="22" stroke-linecap="round"/><path d="M350 560h285M350 625h245" stroke="#AAB3CA" stroke-width="24" stroke-linecap="round"/>
+<rect x="350" y="690" width="170" height="18" rx="9" fill="#D0D6E5"/>
+</g>
+<g transform="translate(610 600)" filter="url(#shadow)">
+<circle cx="120" cy="120" r="154" fill="#171A3B" stroke="#fff" stroke-width="18"/>
+<path d="M120 210V55M55 120l65-65 65 65" fill="none" stroke="url(#accent)" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45 205v45h150v-45" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>
