@@ -43,7 +43,7 @@ class _AuthPageState extends State<AuthPage>{
  final form=GlobalKey<FormState>(),email=TextEditingController(),password=TextEditingController();
  bool register=false,hide=true,busy=false;String?error;
  @override void dispose(){email.dispose();password.dispose();super.dispose();}
- Future<void>submit()async{if(!form.currentState!.validate())return;setState(()=>{busy=true,error=null});try{final d=await Api.call(register?'/api/auth/register':'/api/auth/login',method:'POST',body:{'email':email.text.trim(),'password':password.text});await widget.onSignedIn(d['token'].toString());}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void>submit()async{if(!form.currentState!.validate())return;setState((){busy=true;error=null;});try{final d=await Api.call(register?'/api/auth/register':'/api/auth/login',method:'POST',body:{'email':email.text.trim(),'password':password.text});await widget.onSignedIn(d['token'].toString());}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  @override Widget build(BuildContext c)=>Scaffold(body:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
   const Icon(Icons.hub,color:accent,size:54),const SizedBox(height:18),const Text('News Post Automate',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(register?'নতুন Account তৈরি করুন':'আপনার Account-এ Login করুন',textAlign:TextAlign.center,style:const TextStyle(color:muted)),const SizedBox(height:28),
   TextFormField(controller:email,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:const InputDecoration(labelText:'Email address',prefixIcon:Icon(Icons.email_outlined)),validator:(v)=>v==null||!v.contains('@')?'সঠিক Email দিন':null),
@@ -51,7 +51,7 @@ class _AuthPageState extends State<AuthPage>{
   if(register)const Padding(padding:EdgeInsets.only(top:8),child:Text('Password কমপক্ষে ৮ অক্ষরের হতে হবে।',style:TextStyle(color:muted,fontSize:12))),
   if(error!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(error!,style:const TextStyle(color:Colors.redAccent))),
   const SizedBox(height:22),FilledButton(onPressed:busy?null:submit,child:Padding(padding:const EdgeInsets.all(13),child:busy?const SizedBox(width:20,height:20,child:CircularProgressIndicator()):Text(register?'Create Account':'Login'))),
-  TextButton(onPressed:busy?null:()=>setState(()=>{register=!register,error=null}),child:Text(register?'আগে Account আছে? Login করুন':'নতুন Account তৈরি করুন')),
+  TextButton(onPressed:busy?null:()=>setState((){register=!register;error=null;}),child:Text(register?'আগে Account আছে? Login করুন':'নতুন Account তৈরি করুন')),
   const SizedBox(height:12),const Text('একই Account দিয়ে একাধিক ডিভাইসে Login করতে পারবেন।',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12))
  ]))))));
 }
@@ -77,7 +77,7 @@ class _AddState extends State<Add>{
  bool hide=true,busy=false;String?err;
  @override void dispose(){url.dispose();slug.dispose();email.dispose();pass.dispose();super.dispose();}
  Widget input(String label,TextEditingController c,{String?hint,bool secret=false,String?Function(String?)?validate})=>Padding(padding:const EdgeInsets.only(bottom:16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label),const SizedBox(height:7),TextFormField(controller:c,obscureText:secret&&!hide,autocorrect:false,decoration:InputDecoration(hintText:hint,suffixIcon:secret?IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)):null),validator:validate)]));
- Future<void>create()async{if(!f.currentState!.validate())return;setState(()=>{busy=true,err=null});try{await Api.call('/api/portals',method:'POST',body:{'siteUrl':url.text.trim(),'adminSlug':slug.text.trim(),'platform':'wordpress','adminEmail':email.text.trim(),'password':pass.text});if(mounted)Navigator.pop(context,true);}catch(e){if(mounted)setState(()=>err=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void>create()async{if(!f.currentState!.validate())return;setState((){busy=true;err=null;});try{await Api.call('/api/portals',method:'POST',body:{'siteUrl':url.text.trim(),'adminSlug':slug.text.trim(),'platform':'wordpress','adminEmail':email.text.trim(),'password':pass.text});if(mounted)Navigator.pop(context,true);}catch(e){if(mounted)setState(()=>err=e.toString());}finally{if(mounted)setState(()=>busy=false);}}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Create Automation')),body:Form(key:f,child:ListView(padding:const EdgeInsets.all(20),children:[
   const Text('Website access details',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('একই ওয়েবসাইটে অন্য Admin Account দিয়েও আলাদা Automation তৈরি করতে পারবেন।',style:TextStyle(color:muted)),const SizedBox(height:24),
   input('Website URL',url,hint:'https://example.com',validate:(v)=>Uri.tryParse(v??'')?.scheme=='https'?null:'সঠিক HTTPS URL দিন'),
