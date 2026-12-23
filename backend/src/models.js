@@ -11,7 +11,7 @@ const portalSchema=new mongoose.Schema({
 portalSchema.index({installationId:1,adminEmailLower:1,scopeVersion:1},{unique:true,partialFilterExpression:{scopeVersion:2}});
 const postSchema=new mongoose.Schema({
   installationId:{type:String,required:true,index:true},portalId:{type:mongoose.Schema.Types.ObjectId,ref:'Portal',required:true,index:true},
-  wpPostId:{type:Number,required:true},title:{type:String,required:true},status:{type:String,enum:['pending','publish','draft','future','private'],required:true},
+  wpPostId:{type:String,required:true},title:{type:String,required:true},status:{type:String,enum:['pending','publish','draft','future','private'],required:true},
   url:{type:String,default:''},categoryId:{type:Number,default:null},categoryName:{type:String,default:''},
   hasImage:{type:Boolean,default:false},imageWarning:{type:String,default:''},publishedAt:{type:Date,default:null}
 },{timestamps:true});
