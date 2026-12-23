@@ -1,18 +1,11 @@
 const mongoose=require('mongoose');
-
-const userSchema=new mongoose.Schema({
-  email:{type:String,required:true,trim:true,lowercase:true,unique:true,index:true},
-  passwordHash:{type:String,required:true},
-  createdAt:{type:Date,default:Date.now}
-},{timestamps:true});
-
 const portalSchema=new mongoose.Schema({
-  userId:{type:mongoose.Schema.Types.ObjectId,ref:'User',index:true},
-  installationId:{type:String,index:true,sparse:true},
+  installationId:{type:String,required:true,index:true},
+  scopeVersion:{type:Number,default:2},
   siteUrl:{type:String,required:true,trim:true},
   siteName:{type:String,default:''},
   adminSlug:{type:String,required:true},
-  platform:{type:String,enum:['wordpress'],default:'wordpress'},
+  platform:{type:String,enum:['wordpress','nodejs','reactjs'],default:'wordpress'},
   adminEmail:{type:String,required:true},
   adminEmailLower:{type:String,required:true,lowercase:true},
   credential:{iv:{type:String,required:true},tag:{type:String,required:true},data:{type:String,required:true}},
@@ -21,8 +14,7 @@ const portalSchema=new mongoose.Schema({
   lastCheckedAt:{type:Date,default:null}
 },{timestamps:true});
 portalSchema.index(
-  {userId:1,siteUrl:1,adminEmailLower:1},
-  {unique:true,partialFilterExpression:{userId:{$exists:true}}}
+  {installationId:1,adminEmailLower:1,scopeVersion:1},
+  {unique:true,partialFilterExpression:{scopeVersion:2}}
 );
-
-module.exports={User:mongoose.model('User',userSchema),Portal:mongoose.model('Portal',portalSchema)};
+module.exports={Portal:mongoose.model('Portal',portalSchema)};
