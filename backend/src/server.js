@@ -3,7 +3,7 @@ const {Portal,PublishedPost,DeviceToken}=require('./models');const {encryptSecre
 const admin=require('firebase-admin');
 let firebaseReady=false;
 function initFirebase(){if(firebaseReady)return true;const raw=process.env.FIREBASE_SERVICE_ACCOUNT_JSON;if(!raw)return false;try{const serviceAccount=JSON.parse(raw);if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});firebaseReady=true;return true;}catch(e){console.error('Firebase Admin initialization failed:',e.message);return false;}}
-async function notifyDevices(tokens,{title,body,url}){if(!tokens.length||!initFirebase())return;try{await admin.messaging().sendEachForMulticast({tokens,notification:{title,body},data:{url:url||'',click_action:'FLUTTER_NOTIFICATION_CLICK'},android:{priority:'high',notification:{channelId:'odhikar_news'}}});}catch(e){console.error('FCM send failed:',e.message);}}
+async function notifyDevices(tokens,{title,body,url}){if(!tokens.length||!initFirebase())return;try{await admin.messaging().sendEachForMulticast({tokens,notification:{title,body},data:{url:url||'',click_action:'FLUTTER_NOTIFICATION_CLICK'},android:{priority:'high'}});}catch(e){console.error('FCM send failed:',e.message);}}
 const app=express(),port=Number(process.env.PORT||10000);
 app.disable('x-powered-by');app.use(helmet());app.use(cors({origin:process.env.CORS_ORIGIN?process.env.CORS_ORIGIN.split(',').map(x=>x.trim()):false}));app.use(express.json({limit:'1mb'}));
 const createLimiter=rateLimit({windowMs:900000,limit:8,standardHeaders:'draft-7',legacyHeaders:false});
