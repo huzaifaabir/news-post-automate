@@ -2,7 +2,7 @@
 /**
  * Plugin Name: News Post Automate Connector
  * Description: Secure REST API connector for the News Post Automate Android app.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: News Post Automate
@@ -42,6 +42,21 @@ final class NPA_Connector {
             'methods' => 'POST',
             'callback' => [__CLASS__, 'create_post'],
             'permission_callback' => [__CLASS__, 'can_publish']
+        ]);
+        register_rest_route(self::NS, '/posts', [
+            'methods' => 'GET',
+            'callback' => [__CLASS__, 'list_posts'],
+            'permission_callback' => [__CLASS__, 'can_access']
+        ]);
+        register_rest_route(self::NS, '/posts/(?P<id>\\d+)', [
+            'methods' => 'PATCH',
+            'callback' => [__CLASS__, 'update_post'],
+            'permission_callback' => [__CLASS__, 'can_manage_post']
+        ]);
+        register_rest_route(self::NS, '/posts/(?P<id>\\d+)/publish', [
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'publish_post'],
+            'permission_callback' => [__CLASS__, 'can_publish_post']
         ]);
         register_rest_route(self::NS, '/posts/(?P<id>\\d+)', [
             'methods' => 'DELETE',
@@ -105,6 +120,16 @@ final class NPA_Connector {
         $user = self::app_user();
         return $user && user_can($user, 'edit_posts');
     }
+    public static function can_manage_post($request) {
+        $user = self::app_user();
+        $post = get_post((int) $request['id']);
+        return $user && $post && user_can($user, 'edit_post', $post->ID);
+    }
+    public static function can_publish_post($request) {
+        $user = self::app_user();
+        $post = get_post((int) $request['id']);
+        return $user && $post && user_can($user, 'edit_post', $post->ID) && user_can($user, 'publish_posts');
+    }
     public static function can_delete($request) {
         $user = self::app_user();
         $post = get_post((int) $request['id']);
@@ -131,7 +156,7 @@ final class NPA_Connector {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '1.1.0'
+            'plugin_version' => '1.2.0'
         ]);
     }
 
@@ -163,6 +188,83 @@ final class NPA_Connector {
         $id = media_handle_upload('image', 0);
         if (is_wp_error($id)) { return $id; }
         return rest_ensure_response(['id' => (int) $id, 'url' => wp_get_attachment_url($id)]);
+    }
+
+    public static function list_posts() {
+        $query = new WP_Query([
+            'post_type' => 'post',
+            'post_status' => ['publish', 'pending', 'draft', 'future', 'private'],
+            'author' => get_current_user_id(),
+            'posts_per_page' => 100,
+            'orderby' => 'date',
+            'order' => 'DESC'
+        ]);
+        $items = [];
+        foreach ($query->posts as $post) {
+            $cats = get_the_category($post->ID);
+            $thumb = get_post_thumbnail_id($post->ID);
+            $items[] = [
+                'id' => (int) $post->ID,
+                'title' => get_the_title($post->ID),
+                'content' => $post->post_content,
+                'status' => get_post_status($post->ID),
+                'url' => get_permalink($post->ID),
+                'date' => get_post_time('c', true, $post->ID),
+                'category_id' => !empty($cats) ? (int) $cats[0]->term_id : 0,
+                'category_name' => !empty($cats) ? $cats[0]->name : '',
+                'featured_media' => (int) $thumb
+            ];
+        }
+        return rest_ensure_response(['posts' => $items]);
+    }
+
+    public static function update_post($request) {
+        $id = (int) $request['id'];
+        $post = get_post($id);
+        if (!$post || $post->post_type !== 'post') {
+            return new WP_Error('npa_post_not_found', 'News not found.', ['status' => 404]);
+        }
+        $title = sanitize_text_field((string) $request->get_param('title'));
+        $content = wpautop(wp_kses_post((string) $request->get_param('content')));
+        if ($title === '' || trim(wp_strip_all_tags($content)) === '') {
+            return new WP_Error('npa_missing_fields', 'Title and content are required.', ['status' => 400]);
+        }
+        $result = wp_update_post([
+            'ID' => $id,
+            'post_title' => $title,
+            'post_content' => $content
+        ], true);
+        if (is_wp_error($result)) return $result;
+        $category_id = absint($request->get_param('category_id'));
+        if ($category_id && term_exists($category_id, 'category')) {
+            wp_set_post_categories($id, [$category_id], false);
+        }
+        $image_id = absint($request->get_param('featured_media'));
+        if ($image_id && get_post_type($image_id) === 'attachment') {
+            set_post_thumbnail($id, $image_id);
+        }
+        return rest_ensure_response([
+            'id' => $id,
+            'title' => get_the_title($id),
+            'status' => get_post_status($id),
+            'url' => get_permalink($id)
+        ]);
+    }
+
+    public static function publish_post($request) {
+        $id = (int) $request['id'];
+        $post = get_post($id);
+        if (!$post || $post->post_type !== 'post') {
+            return new WP_Error('npa_post_not_found', 'News not found.', ['status' => 404]);
+        }
+        $result = wp_update_post(['ID' => $id, 'post_status' => 'publish'], true);
+        if (is_wp_error($result)) return $result;
+        return rest_ensure_response([
+            'id' => $id,
+            'title' => get_the_title($id),
+            'status' => get_post_status($id),
+            'url' => get_permalink($id)
+        ]);
     }
 
     public static function create_post($request) {
