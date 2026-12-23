@@ -1,4 +1,4 @@
-=== News Post Automate Connector ===
+=== Odhikar Admin Connector ===
 Contributors: news-post-automate
 Tags: rest-api, publishing, news
 Requires at least: 5.6
@@ -6,7 +6,7 @@ Requires PHP: 7.4
 Stable tag: 1.2.0
 License: GPLv2 or later
 
-Connects Odhikar News to the dedicated Odhikar News Android app through short-lived authenticated REST sessions.
+Connects Odhikar News to the dedicated Odhikar Admin Android app through short-lived authenticated REST sessions.
 
 == Installation ==
 1. In WordPress, open Plugins > Add New > Upload Plugin.
