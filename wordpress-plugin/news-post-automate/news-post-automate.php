@@ -83,12 +83,12 @@ final class NPA_Connector {
 
     public static function create_session($request) {
         $ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : 'unknown';
-        $attempt_key = 'npa_login_' . hash('sha256', $ip);
+        $login = sanitize_text_field((string) $request->get_param('username'));
+        $attempt_key = 'npa_login_' . hash('sha256', $ip . '|' . strtolower($login));
         $attempts = (int) get_transient($attempt_key);
         if ($attempts >= 8) {
             return new WP_Error('npa_rate_limited', 'Too many login attempts. Please wait 15 minutes.', ['status' => 429]);
         }
-        $login = sanitize_text_field((string) $request->get_param('username'));
         $password = (string) $request->get_param('password');
         if ($login === '' || $password === '') {
             return new WP_Error('npa_missing_credentials', 'Admin username/email and password are required.', ['status' => 400]);
