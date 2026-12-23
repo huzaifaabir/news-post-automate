@@ -108,6 +108,8 @@ jobs:
         run: |
           if [ -f assets/app_icon.png ] && [ -f assets/app_icon_foreground.png ]; then
             dart run flutter_launcher_icons
+            # flutter create and flutter_launcher_icons both define this color; keep the generated launcher color.
+            rm -f android/app/src/main/res/values/ic_launcher_background.xml
           else
             echo "Custom launcher icon assets missing; stopping build." && exit 1
           fi
