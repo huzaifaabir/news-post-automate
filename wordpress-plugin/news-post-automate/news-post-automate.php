@@ -183,10 +183,14 @@ final class NPA_Connector {
         if (!$user) return new WP_Error('npa_unauthorized', 'Connector session expired.', ['status' => 401]);
         $avatar_id = (int) get_user_meta($user->ID, 'npa_profile_avatar_id', true);
         $avatar = $avatar_id ? wp_get_attachment_image_url($avatar_id, 'thumbnail') : get_avatar_url($user->ID, ['size' => 256]);
+        $first_name = (string) get_user_meta($user->ID, 'first_name', true);
+        $last_name = (string) get_user_meta($user->ID, 'last_name', true);
+        if ($first_name === '') $first_name = (string) $user->first_name;
+        if ($last_name === '') $last_name = (string) $user->last_name;
         return rest_ensure_response([
             'id' => (int) $user->ID,
-            'first_name' => (string) get_user_meta($user->ID, 'first_name', true),
-            'last_name' => (string) get_user_meta($user->ID, 'last_name', true),
+            'first_name' => $first_name,
+            'last_name' => $last_name,
             'display_name' => (string) $user->display_name,
             'display_name_options' => array_values(array_unique(array_filter([
                 trim($user->first_name . ' ' . $user->last_name),
