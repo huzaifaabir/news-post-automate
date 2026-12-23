@@ -198,7 +198,10 @@ final class NPA_Connector {
                 $user->user_login,
                 $user->display_name
             ]))),
-            'avatar_url' => $avatar ?: ''
+            'avatar_url' => $avatar ?: '',
+            'email' => (string) $user->user_email,
+            'username' => (string) $user->user_login,
+            'roles' => array_values((array) $user->roles)
         ]);
     }
 
@@ -280,7 +283,7 @@ final class NPA_Connector {
                 'category_id' => !empty($cats) ? (int) $cats[0]->term_id : 0,
                 'category_name' => !empty($cats) ? $cats[0]->name : '',
                 'featured_media' => (int) $thumb,
-                'image_url' => $thumb ? (string) wp_get_attachment_image_url($thumb, 'large') : '',
+                'image_url' => $thumb ? (string) (wp_get_attachment_image_url($thumb, 'large') ?: wp_get_attachment_url($thumb)) : '',
                 'image_caption' => $thumb ? (string) get_post_field('post_excerpt', $thumb) : '',
                 'can_edit' => current_user_can('edit_post', $post->ID),
                 'can_delete' => current_user_can('delete_post', $post->ID)
