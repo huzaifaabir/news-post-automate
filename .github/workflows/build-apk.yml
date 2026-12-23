@@ -9,6 +9,7 @@ on:
       - "pubspec.yaml"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/res/**"
+      - "assets/**"
       - ".github/workflows/build-apk.yml"
 
 permissions:
