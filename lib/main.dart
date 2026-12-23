@@ -8,6 +8,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -146,7 +147,39 @@ class _WorkspaceState extends State<Workspace>{
   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const Home()),(route)=>false);
  }
  Future<void>refresh()async{setState(()=>loading=true);try{final a=await Api.call('/api/portals/$pid/categories');final b=await Api.call('/api/portals/$pid/posts');categories=a['categories']??[];posts=b['posts']??[];counts=Map<String,dynamic>.from(b['counts']??{});canPublish=b['canPublish']==true;canUpload=widget.portal['platform']=='wordpress'?b['canUpload']==true:true;canDelete=b['canDelete']==true;error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
- Future<void>pick()async{try{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:88);if(x==null)return;final selected=File(x.path);if(!await selected.exists()){throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');}if(await selected.length()>8*1024*1024){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবির সাইজ ৮ MB-এর বেশি হতে পারবে না।')));return;}await store.write(key:imageStoreKey,value:selected.path);if(!mounted)return;setState((){image=selected;imagePath=selected.path;});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));}}
+ Future<void>pick()async{
+  try{
+   final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:100);
+   if(x==null)return;
+   final source=File(x.path);
+   if(!await source.exists())throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');
+   final bytes=await source.readAsBytes();
+   final decoded=img.decodeImage(bytes);
+   if(decoded==null)throw Exception('ছবিটি পড়া যাচ্ছে না। অন্য ছবি নির্বাচন করুন।');
+   final oriented=img.bakeOrientation(decoded);
+   const targetW=1000,targetH=650;
+   final targetRatio=targetW/targetH;
+   final sourceRatio=oriented.width/oriented.height;
+   late img.Image cropped;
+   if(sourceRatio>targetRatio){
+    final cropW=(oriented.height*targetRatio).round();
+    cropped=img.copyCrop(oriented,x:(oriented.width-cropW)~/2,y:0,width:cropW,height:oriented.height);
+   }else{
+    final cropH=(oriented.width/targetRatio).round();
+    cropped=img.copyCrop(oriented,x:0,y:(oriented.height-cropH)~/2,width:oriented.width,height:cropH);
+   }
+   final resized=img.copyResize(cropped,width:targetW,height:targetH,interpolation:img.Interpolation.average);
+   final output=File('${Directory.systemTemp.path}/odhikar_news_${DateTime.now().microsecondsSinceEpoch}.jpg');
+   await output.writeAsBytes(img.encodeJpg(resized,quality:88),flush:true);
+   if(await output.length()>8*1024*1024)throw Exception('রিসাইজের পরও ছবির সাইজ ৮ MB-এর বেশি।');
+   await store.write(key:imageStoreKey,value:output.path);
+   if(!mounted)return;
+   setState((){image=output;imagePath=output.path;});
+   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ছবি ১০০০ × ৬৫০ পিক্সেলে রিসাইজ করা হয়েছে।')));
+  }catch(e){
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি রিসাইজ করা যায়নি: $e')));
+  }
+ }
  Future<void>showResultDialog({required String title,required bool published,String? url})async{
  if(!mounted)return;
  await showDialog<void>(context:context,builder:(d)=>AlertDialog(
