@@ -27,5 +27,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: odhikar-admin-connector
-          path: dist/news-post-automate.zip
+          path: dist/odhikar-admin-connector.zip
           if-no-files-found: error
