@@ -207,8 +207,8 @@ Future<void>editPost(Map<String,dynamic>p)async{
  if(!canUpload)const Text('এই WordPress অ্যাকাউন্টে upload_files permission নেই। ছবি আপলোডের অনুমতি ছাড়া নিউজ পাঠানো যাবে না।',style:TextStyle(color:Colors.orangeAccent)),
  const SizedBox(height:12),SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:sending?null:submit,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),label:Text(sending?(image!=null?'Uploading image & submitting...':'Submitting news...'):'Post News')))
  ])))),
- const SizedBox(height:20),Row(children:[const Expanded(child:Text('এই Automation-এর নিউজ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('Refresh'))]),
- if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এই Automation থেকে এখনো কোনো নিউজ পাঠানো হয়নি।',textAlign:TextAlign.center)),
+ const SizedBox(height:20),Row(children:[const Expanded(child:Text('সাম্প্রতিক নিউজ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('Refresh'))]),
+ if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এখনো কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),
  ...posts.map((raw){final p=Map<String,dynamic>.from(raw);return Card(child:ListTile(onTap:()=>showDetails(p),leading:Icon(p['status']=='publish'?Icons.check_circle:Icons.hourglass_top,color:p['status']=='publish'?Colors.green:Colors.orange),title:Text(p['title']??''),subtitle:Text('${status(p['status'])} • ${p['categoryName']??'No category'}\n${p['date']??''}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right)));})
  ])));
  }
