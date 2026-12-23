@@ -28,6 +28,11 @@ final class NPA_Connector {
             'callback' => [__CLASS__, 'categories'],
             'permission_callback' => [__CLASS__, 'can_access']
         ]);
+        register_rest_route(self::NS, '/media', ['
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'upload_media'],
+            'permission_callback' => [__CLASS__, 'can_upload']
+        ]);
         register_rest_route(self::NS, '/posts', [
             'methods' => 'POST',
             'callback' => [__CLASS__, 'create_post'],
@@ -42,6 +47,9 @@ final class NPA_Connector {
 
     public static function can_access() {
         return is_user_logged_in() && (current_user_can('edit_posts') || current_user_can('manage_options'));
+    }
+    public static function can_upload() {
+        return is_user_logged_in() && current_user_can('upload_files');
     }
     public static function can_publish() {
         return is_user_logged_in() && current_user_can('edit_posts');
@@ -66,7 +74,9 @@ final class NPA_Connector {
                 'username' => $user->user_login,
                 'roles' => array_values($user->roles),
                 'can_publish' => current_user_can('publish_posts'),
-                'can_edit_posts' => current_user_can('edit_posts')
+                'can_edit_posts' => current_user_can('edit_posts'),
+                'can_upload' => current_user_can('upload_files'),
+                'can_delete' => current_user_can('delete_posts')
             ],
             'plugin_version' => '1.0.0'
         ]);
@@ -79,6 +89,27 @@ final class NPA_Connector {
             $items[] = ['id' => (int) $term->term_id, 'name' => $term->name, 'slug' => $term->slug];
         }
         return rest_ensure_response($items);
+    }
+
+    public static function upload_media($request) {
+        if (empty($_FILES['image']) || !isset($_FILES['image']['tmp_name'])) {
+            return new WP_Error('npa_missing_image', 'A news image is required.', ['status' => 400]);
+        }
+        $file = $_FILES['image'];
+        $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        $type = wp_check_filetype_and_ext($file['tmp_name'], $file['name']);
+        if (empty($type['type']) || !in_array($type['type'], $allowed, true)) {
+            return new WP_Error('npa_invalid_image', 'Only JPG, PNG, WEBP and GIF images are allowed.', ['status' => 400]);
+        }
+        if ((int) $file['size'] > 8 * 1024 * 1024) {
+            return new WP_Error('npa_image_too_large', 'Image must be 8 MB or smaller.', ['status' => 400]);
+        }
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+        require_once ABSPATH . 'wp-admin/includes/media.php';
+        $id = media_handle_upload('image', 0);
+        if (is_wp_error($id)) { return $id; }
+        return rest_ensure_response(['id' => (int) $id, 'url' => wp_get_attachment_url($id)]);
     }
 
     public static function create_post($request) {
