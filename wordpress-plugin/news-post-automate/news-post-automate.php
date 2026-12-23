@@ -276,12 +276,19 @@ final class NPA_Connector {
                 'category_id' => !empty($cats) ? (int) $cats[0]->term_id : 0,
                 'category_name' => !empty($cats) ? $cats[0]->name : '',
                 'featured_media' => (int) $thumb,
+                'image_url' => $thumb ? (string) wp_get_attachment_image_url($thumb, 'large') : '',
                 'image_caption' => $thumb ? (string) get_post_field('post_excerpt', $thumb) : '',
                 'can_edit' => current_user_can('edit_post', $post->ID),
                 'can_delete' => current_user_can('delete_post', $post->ID)
             ];
         }
-        return rest_ensure_response(['posts' => $items]);
+        $counts = wp_count_posts('post');
+        return rest_ensure_response(['posts' => $items, 'counts' => [
+            'all' => (int) $counts->publish + (int) $counts->pending + (int) $counts->draft + (int) $counts->future + (int) $counts->private,
+            'publish' => (int) $counts->publish,
+            'pending' => (int) $counts->pending,
+            'draft' => (int) $counts->draft
+        ]]);
     }
 
     public static function update_post($request) {
