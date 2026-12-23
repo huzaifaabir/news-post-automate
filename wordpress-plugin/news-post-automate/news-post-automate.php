@@ -28,7 +28,7 @@ final class NPA_Connector {
             'callback' => [__CLASS__, 'categories'],
             'permission_callback' => [__CLASS__, 'can_access']
         ]);
-        register_rest_route(self::NS, '/media', ['
+        register_rest_route(self::NS, '/media', [
             'methods' => 'POST',
             'callback' => [__CLASS__, 'upload_media'],
             'permission_callback' => [__CLASS__, 'can_upload']
