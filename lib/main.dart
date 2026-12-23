@@ -159,10 +159,24 @@ Future<void> setupPushNotifications() async {
    final saved=await store.read(key:imageStoreKey);
    if(saved!=null&&await File(saved).exists()){imagePath=saved;image=File(saved);if(mounted)setState((){});}
    final lost=await ImagePicker().retrieveLostData();
-   if(!lost.isEmpty&&lost.files!=null&&lost.files!.isNotEmpty){final recovered=File(lost.files!.first.path);if(await recovered.exists()){imagePath=recovered.path;image=recovered;await store.write(key:imageStoreKey,value:recovered.path);if(mounted)setState((){});}}
-  }catch(_){}
+   if(!lost.isEmpty&&lost.files!=null&&lost.files!.isNotEmpty){
+    final recovered=File(lost.files!.first.path);
+    if(await recovered.exists()&&mounted){
+     WidgetsBinding.instance.addPostFrameCallback((_)async{
+      if(!mounted)return;
+      try{
+       final cropped=await showDialog<File>(context:context,barrierDismissible:false,builder:(_)=>CropEditorDialog(source:recovered));
+       if(cropped!=null&&await cropped.exists()){
+        await store.write(key:imageStoreKey,value:cropped.path);
+        if(mounted){setState((){imagePath=cropped.path;image=cropped;});_composerRefresh?.call();}
+       }
+      }catch(e){debugPrint('Recovered image crop failed: $e');}
+     });
+    }
+   }
+  }catch(e){debugPrint('Image recovery failed: $e');}
  }
- @override void dispose(){headline.dispose();subtitle.dispose();body.dispose();imageCaption.dispose();super.dispose();}
+@override void dispose(){headline.dispose();subtitle.dispose();body.dispose();imageCaption.dispose();super.dispose();}
  Future<void>logout()async{
   try{await Api.call('/api/portals/$pid/device-token',method:'DELETE');}catch(_){}
   await store.delete(key:'active_portal');
