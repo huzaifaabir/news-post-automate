@@ -195,7 +195,11 @@ final class NPA_Connector {
         require_once ABSPATH . 'wp-admin/includes/media.php';
         $id = media_handle_upload('image', 0);
         if (is_wp_error($id)) { return $id; }
-        return rest_ensure_response(['id' => (int) $id, 'url' => wp_get_attachment_url($id)]);
+        $caption = sanitize_text_field((string) $request->get_param('caption'));
+        if ($caption !== '') {
+            wp_update_post(['ID' => $id, 'post_excerpt' => $caption]);
+        }
+        return rest_ensure_response(['id' => (int) $id, 'url' => wp_get_attachment_url($id), 'caption' => $caption]);
     }
 
     public static function list_posts() {
@@ -220,7 +224,10 @@ final class NPA_Connector {
                 'date' => get_post_time('c', true, $post->ID),
                 'category_id' => !empty($cats) ? (int) $cats[0]->term_id : 0,
                 'category_name' => !empty($cats) ? $cats[0]->name : '',
-                'featured_media' => (int) $thumb
+                'featured_media' => (int) $thumb,
+                'image_caption' => $thumb ? (string) get_post_field('post_excerpt', $thumb) : '',
+                'can_edit' => current_user_can('edit_post', $post->ID),
+                'can_delete' => current_user_can('delete_post', $post->ID)
             ];
         }
         return rest_ensure_response(['posts' => $items]);
