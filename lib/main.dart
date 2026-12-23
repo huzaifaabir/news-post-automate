@@ -98,6 +98,7 @@ class _WorkspaceState extends State<Workspace>{
    final token=await messaging.getToken();
    if(token!=null&&token.isNotEmpty){await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});}
    messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(_){}});
+   FirebaseMessaging.onMessage.listen((message){if(mounted){final title=message.notification?.title??'নতুন নোটিফিকেশন';final body=message.notification?.body??'';ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(body.isEmpty?title:'$title: $body')));}});
    FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
    final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
   } catch(e) { debugPrint('Push notification setup failed: $e'); }
@@ -214,7 +215,8 @@ Future<void>editPost(Map<String,dynamic>p)async{
      onTap:()=>live?copyNewsLink(p):showDetails(p),
      leading:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange),
      title:Text(p['title']??''),
-     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\\n${p['date']??''}'),
+     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\
+${p['date']??''}'),
      isThreeLine:true,
      trailing:IconButton(
       tooltip:live?'লিংক কপি':'বিস্তারিত দেখুন',
