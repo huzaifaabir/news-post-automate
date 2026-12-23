@@ -4,7 +4,7 @@ const app=express(),port=Number(process.env.PORT||10000);
 app.disable('x-powered-by');app.use(helmet());app.use(cors({origin:process.env.CORS_ORIGIN?process.env.CORS_ORIGIN.split(',').map(x=>x.trim()):false}));app.use(express.json({limit:'1mb'}));
 const createLimiter=rateLimit({windowMs:900000,limit:8,standardHeaders:'draft-7',legacyHeaders:false});
 const postLimiter=rateLimit({windowMs:900000,limit:20,standardHeaders:'draft-7',legacyHeaders:false});
-const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024},fileFilter:(_,f,cb)=>cb(null,['image/jpeg','image/png','image/webp','image/gif'].includes(f.mimetype))});
+const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024},fileFilter:(_,f,cb)=>{const type=String(f.mimetype||'').toLowerCase();cb(null,type.startsWith('image/')||type==='application/octet-stream');}});
 function config(){for(const k of ['MONGODB_URI','APP_ENCRYPTION_KEY'])if(!process.env[k])throw Error('Missing '+k);}
 function installationId(req){const id=String(req.headers['x-installation-id']||'');return /^[a-f0-9]{32}$/.test(id)?id:null;}
 function requireDevice(req,res,next){const id=installationId(req);if(!id)return res.status(400).json({error:'ডিভাইস পরিচয় পাওয়া যায়নি। অ্যাপটি আপডেট করে আবার চালু করুন।'});req.installationId=id;next();}
