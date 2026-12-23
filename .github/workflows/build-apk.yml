@@ -42,10 +42,10 @@ jobs:
 
       - name: Generate launcher icon when provided
         run: |
-          if [ -f assets/app_icon.png ]; then
+          if [ -f assets/logo white.png ]; then
             dart run flutter_launcher_icons
           else
-            echo "No assets/app_icon.png supplied yet; using the default launcher icon."
+            echo "No assets/logo white.png supplied yet; using the default launcher icon."
           fi
 
       - name: Build release APK
