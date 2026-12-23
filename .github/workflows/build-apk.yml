@@ -37,6 +37,25 @@ jobs:
       - name: Generate Android project files
         run: flutter create --platforms=android --org com.huzaifaabir .
 
+      - name: Configure Firebase for Android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path('android/settings.gradle.kts')
+          app = Path('android/app/build.gradle.kts')
+          if not settings.exists() or not app.exists():
+              raise SystemExit('Flutter Android Gradle Kotlin files were not generated')
+          s = settings.read_text()
+          if 'com.google.gms.google-services' not in s:
+              s = s.replace('plugins {', 'plugins {\\n    id("com.google.gms.google-services") version "4.4.2" apply false', 1)
+          settings.write_text(s)
+          a = app.read_text()
+          if 'com.google.gms.google-services' not in a:
+              a = a.replace('plugins {', 'plugins {\\n    id("com.google.gms.google-services")', 1)
+          app.write_text(a)
+          PY
+          test -f android/app/google-services.json
+
       - name: Install dependencies
         run: flutter pub get
 
