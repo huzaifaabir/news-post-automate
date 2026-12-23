@@ -32,7 +32,7 @@ async function login(portal){
  if(!me.ok){const raw=await me.text();let detail=raw;try{const j=JSON.parse(raw);detail=j.message||j.code||raw;}catch{}throw Error('WordPress Connector permission check failed (HTTP '+me.status+'): '+String(detail).slice(0,220));}
  const info=await me.json();const user=info.user||{};const roles=Array.isArray(user.roles)?user.roles:[];
  if(typeof user.can_publish!=='boolean'||typeof user.can_upload!=='boolean'||typeof user.can_delete!=='boolean'||typeof user.can_edit_posts!=='boolean')throw Error('Connector plugin থেকে permission তথ্য পাওয়া যায়নি। Plugin 1.1.0 ইনস্টল করুন।');
- if(!user.can_edit_posts||!user.can_upload)throw Error('এই WordPress account-এ প্রয়োজনীয় permission নেই। edit_posts: '+user.can_edit_posts+', upload_files: '+user.can_upload+'. Administrator account ও upload permission যাচাই করুন।');
+ if(!user.can_edit_posts)throw Error('এই WordPress account-এ edit_posts permission নেই। News contributor/editor role এবং account status যাচাই করুন।');
  return {site,headers,roles,canPublish:user.can_publish===true,canUpload:user.can_upload===true,canDelete:user.can_delete===true,user,siteName:info.name};
 }
 async function khelaLogin(portal){
