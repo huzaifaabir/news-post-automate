@@ -1,20 +1,19 @@
 const mongoose=require('mongoose');
 const portalSchema=new mongoose.Schema({
-  installationId:{type:String,required:true,index:true},
-  scopeVersion:{type:Number,default:2},
-  siteUrl:{type:String,required:true,trim:true},
-  siteName:{type:String,default:''},
-  adminSlug:{type:String,required:true},
+  installationId:{type:String,required:true,index:true},scopeVersion:{type:Number,default:2},
+  siteUrl:{type:String,required:true,trim:true},siteName:{type:String,default:''},adminSlug:{type:String,required:true},
   platform:{type:String,enum:['wordpress','nodejs','reactjs'],default:'wordpress'},
-  adminEmail:{type:String,required:true},
-  adminEmailLower:{type:String,required:true,lowercase:true},
+  adminEmail:{type:String,required:true},adminEmailLower:{type:String,required:true,lowercase:true},
   credential:{iv:{type:String,required:true},tag:{type:String,required:true},data:{type:String,required:true}},
   connectionStatus:{type:String,enum:['unverified','connected','failed'],default:'unverified'},
-  canEditPosts:{type:Boolean,default:false},
-  lastCheckedAt:{type:Date,default:null}
+  canEditPosts:{type:Boolean,default:false},lastCheckedAt:{type:Date,default:null}
 },{timestamps:true});
-portalSchema.index(
-  {installationId:1,adminEmailLower:1,scopeVersion:1},
-  {unique:true,partialFilterExpression:{scopeVersion:2}}
-);
-module.exports={Portal:mongoose.model('Portal',portalSchema)};
+portalSchema.index({installationId:1,adminEmailLower:1,scopeVersion:1},{unique:true,partialFilterExpression:{scopeVersion:2}});
+const postSchema=new mongoose.Schema({
+  installationId:{type:String,required:true,index:true},portalId:{type:mongoose.Schema.Types.ObjectId,ref:'Portal',required:true,index:true},
+  wpPostId:{type:Number,required:true},title:{type:String,required:true},status:{type:String,enum:['pending','publish','draft','future','private'],required:true},
+  url:{type:String,default:''},categoryId:{type:Number,default:null},categoryName:{type:String,default:''},
+  hasImage:{type:Boolean,default:false},imageWarning:{type:String,default:''},publishedAt:{type:Date,default:null}
+},{timestamps:true});
+postSchema.index({portalId:1,wpPostId:1},{unique:true});
+module.exports={Portal:mongoose.model('Portal',portalSchema),PublishedPost:mongoose.model('PublishedPost',postSchema)};
