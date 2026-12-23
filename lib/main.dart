@@ -235,9 +235,17 @@ Future<void>editPost(Map<String,dynamic>p)async{
      subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\n${p['date']??''}'),
      isThreeLine:true,
      trailing:IconButton(
-      tooltip:'বিস্তারিত ও পরিচালনা',
-      onPressed:()=>showDetails(p),
-      icon:const Icon(Icons.chevron_right),
+      tooltip:live?'ব্রাউজারে নিউজ খুলুন':'নিউজের বিস্তারিত দেখুন',
+      onPressed:()async{
+       final url=(p['url']??'').toString();
+       if(live&&url.isNotEmpty){
+        final uri=Uri.tryParse(url);
+        if(uri!=null)await launchUrl(uri,mode:LaunchMode.externalApplication);
+       }else{
+        showDetails(p);
+       }
+      },
+      icon:Icon(live?Icons.open_in_new_rounded:Icons.chevron_right_rounded,color:accent),
      ),
     ),
    );
