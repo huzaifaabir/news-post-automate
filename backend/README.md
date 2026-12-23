@@ -12,26 +12,30 @@ Node.js + Express API for the News Post Automate Android app.
 
 Required Render environment variables:
 
-- `MONGODB_URI`: MongoDB Atlas connection string for database `news_post_automate`
+- `MONGODB_URI`: MongoDB Atlas connection string
 - `JWT_SECRET`: random secret of at least 32 characters
 - `APP_ENCRYPTION_KEY`: 32 random bytes encoded as 64 hexadecimal characters
 
-Optional first-run superadmin bootstrap:
+## Account and portal behavior
 
-- `BOOTSTRAP_ADMIN_EMAIL`
-- `BOOTSTRAP_ADMIN_PASSWORD`
+- Users register and log in with an email and password.
+- Passwords are hashed with bcrypt; API sessions use signed JWTs.
+- A user account can be used on multiple devices at the same time.
+- Portals are owned by the account, not by an individual device.
+- One website can be connected more than once when each connection uses a different WordPress admin username/email.
+- The same website + same admin username/email cannot be added twice to one account.
+- Website passwords are encrypted at rest using AES-256-GCM.
+- When an existing installation logs into an account, legacy portals created by that installation are claimed by that account where there is no duplicate.
 
-The bootstrap user is created only when that email does not already exist. Remove the bootstrap password variable after the first successful startup.
-
-## API currently implemented
+## API endpoints
 
 - `GET /health`
+- `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/auth/me`
-- `GET /api/portals`
-- `POST /api/portals`
-- `GET /api/admin/users`
+- `GET /api/portals` (Bearer token required)
+- `POST /api/portals` (Bearer token required)
 
-WordPress publishing, media upload, and post history endpoints are not implemented yet. Portal creation currently encrypts the supplied credential at rest; it does not yet verify a WordPress login or publish a post.
+WordPress publishing, media upload, and post history endpoints are not implemented yet. Portal creation currently verifies a WordPress login and the ability to open the dashboard and new-post screen; websites that require a CAPTCHA or block automated login verification may reject this check.
 
 Never commit real credentials or secrets.
