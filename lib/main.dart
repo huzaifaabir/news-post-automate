@@ -108,4 +108,3 @@ class _WorkspaceState extends State<Workspace>{
  ...posts.map((raw){final p=Map<String,dynamic>.from(raw);return Card(color:panel,child:ListTile(onTap:()=>showDetails(p),leading:Icon(p['status']=='publish'?Icons.check_circle:Icons.hourglass_top,color:p['status']=='publish'?Colors.green:Colors.orange),title:Text(p['title']??''),subtitle:Text('${status(p['status'])} • ${p['categoryName']??'No category'}\n${p['date']??''}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right)));})
  ])));
  }
-}
