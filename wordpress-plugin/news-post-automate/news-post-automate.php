@@ -82,6 +82,12 @@ final class NPA_Connector {
     }
 
     public static function create_session($request) {
+        $ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : 'unknown';
+        $attempt_key = 'npa_login_' . hash('sha256', $ip);
+        $attempts = (int) get_transient($attempt_key);
+        if ($attempts >= 8) {
+            return new WP_Error('npa_rate_limited', 'Too many login attempts. Please wait 15 minutes.', ['status' => 429]);
+        }
         $login = sanitize_text_field((string) $request->get_param('username'));
         $password = (string) $request->get_param('password');
         if ($login === '' || $password === '') {
@@ -94,8 +100,10 @@ final class NPA_Connector {
         }
         $user = wp_authenticate($login, $password);
         if (is_wp_error($user)) {
+            set_transient($attempt_key, $attempts + 1, 15 * MINUTE_IN_SECONDS);
             return new WP_Error('npa_login_failed', 'WordPress login failed. Check the username/email and password.', ['status' => 401]);
         }
+        delete_transient($attempt_key);
         if (!user_can($user, 'edit_posts') && !user_can($user, 'manage_options')) {
             return new WP_Error('npa_forbidden', 'This account cannot access the News Post Automate connector.', ['status' => 403]);
         }
