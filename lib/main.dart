@@ -50,13 +50,23 @@ class _HomeState extends State<Home>{
  @override void initState(){super.initState();load();}
  Future<void>load()async{if(mounted)setState(()=>busy=true);try{items=(await Api.call('/api/portals'))['portals']??[];err=null;}catch(e){err=e.toString();}if(mounted)setState(()=>busy=false);}
  Future<void>add()async{final ok=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>const Add()));if(ok==true)load();}
+ Future<void>deleteAutomation(Map<String,dynamic>x)async{
+  final name=(x['siteName']??x['siteUrl']??'এই Automation').toString();
+  final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
+   title:const Text('Automation Delete করবেন?'),
+   content:Text('$name\\n\\nএই ডিভাইস থেকে Automation ও অ্যাপের সংরক্ষিত নিউজের History মুছে যাবে। ওয়েবসাইটে আগে প্রকাশিত বা Pending নিউজ মুছে যাবে না।'),
+   actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));
+  if(ok!=true)return;
+  try{await Api.call('/api/portals/${x['id']??x['_id']}',method:'DELETE');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Automation মুছে ফেলা হয়েছে।')));await load();}
+  catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+ }
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('News Post Automate'),actions:[IconButton(tooltip:'Refresh',onPressed:load,icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:add,backgroundColor:accent,icon:const Icon(Icons.add),label:const Text('Create Automation')),body:RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(18),children:[
-  Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(20)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.devices,color:accent,size:30),SizedBox(height:12),Text('Device Automations',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('এই ডিভাইসে যুক্ত ওয়েবসাইটগুলো এখানে দেখাবে। একই Admin Email এই ডিভাইসে একবারই ব্যবহার করা যাবে; অন্য ডিভাইসে ব্যবহার করা যাবে।',style:TextStyle(color:muted))])),
+  Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(20)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.devices,color:accent,size:30),SizedBox(height:12),Text('Device Automations',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),SizedBox(height:8),Text('এই ডিভাইসে যুক্ত ওয়েবসাইটগুলো এখানে দেখাবে। Automation Delete করতে সেটির ওপর কিছুক্ষণ চেপে ধরুন।',style:TextStyle(color:muted))])),
   const SizedBox(height:24),const Text('Your Automations',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
   if(busy)const Center(child:Padding(padding:EdgeInsets.all(30),child:CircularProgressIndicator())),
   if(err!=null)Padding(padding:const EdgeInsets.all(12),child:Text(err!,style:const TextStyle(color:Colors.redAccent))),
   if(!busy&&err==null&&items.isEmpty)const Padding(padding:EdgeInsets.all(28),child:Text('এই ডিভাইসে এখনো কোনো Automation তৈরি হয়নি। Create Automation চাপুন।',textAlign:TextAlign.center)),
-  ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(color:panel,child:ListTile(leading:const Icon(Icons.language,color:accent),title:Text(x['siteName']??x['siteUrl']??''),subtitle:Text('${x['siteUrl']??''}\nType: ${x['platform']??'wordpress'}  •  Admin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Workspace(portal:x)))));})
+  ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(color:panel,child:ListTile(leading:const Icon(Icons.language,color:accent),title:Text(x['siteName']??x['siteUrl']??''),subtitle:Text('${x['siteUrl']??''}\\nType: ${x['platform']??'wordpress'}  •  Admin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right),onLongPress:()=>deleteAutomation(x),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Workspace(portal:x)))));})
  ])));
 }
 class Add extends StatefulWidget{const Add({super.key});@override State<Add>createState()=>_AddState();}
