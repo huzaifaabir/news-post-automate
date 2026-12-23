@@ -195,13 +195,15 @@ Future<void>editPost(Map<String,dynamic>p)async{
  final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(
   title:const Text('নিউজ সম্পাদনা'),
   content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+   if((p['imageUrl']??'').toString().startsWith('http'))ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.network(p['imageUrl'].toString(),width:double.infinity,height:170,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const SizedBox.shrink())),
+   const SizedBox(height:10),
    TextField(controller:t,decoration:const InputDecoration(labelText:'Headline')),
    const SizedBox(height:12),
    TextField(controller:c,minLines:7,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ')),
    const SizedBox(height:12),
    DropdownButtonFormField<String>(value:cat=='0'?null:cat,decoration:const InputDecoration(labelText:'Category'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v){if(v!=null)setD(()=>cat=v);})
   ]))),
-  actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('সংরক্ষণ'))]
+  actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('বাতিল')),if(p['status']=='pending'&&canPublish)TextButton.icon(onPressed:(){Navigator.pop(d,false);publishPost(p);},icon:const Icon(Icons.publish),label:const Text('Publish')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('সংরক্ষণ'))]
  )));
  if(ok!=true){t.dispose();c.dispose();return;}
  try{
