@@ -70,7 +70,6 @@ class _HomeState extends State<Home>{
   ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(color:panel,child:ListTile(leading:const Icon(Icons.language,color:accent),title:Text(x['siteName']??x['siteUrl']??''),subtitle:Text('${x['siteUrl']??''}\nAdmin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:const Chip(label:Text('Verified'))));})
  ])));
  }
-}
 class Add extends StatefulWidget{const Add({super.key});@override State<Add>createState()=>_AddState();}
 class _AddState extends State<Add>{
  final f=GlobalKey<FormState>(),url=TextEditingController(text:'https://odhikar.news'),slug=TextEditingController(text:'/wp-login.php'),email=TextEditingController(),pass=TextEditingController();
@@ -90,4 +89,3 @@ class _AddState extends State<Add>{
   const SizedBox(height:24),FilledButton.icon(onPressed:busy?null:create,icon:busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.verified_user),label:Text(busy?'Verifying...':'Verify & Create Automation'))
  ])));
  }
-}
