@@ -30,7 +30,7 @@ class Api{
 }
 class App extends StatelessWidget{
  const App({super.key});
- @override Widget build(BuildContext c)=>MaterialApp(title:'News Post Automate',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,surface:panel),useMaterial3:true,appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
+ @override Widget build(BuildContext c)=>MaterialApp(title:'অধিকার নিউজ',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,surface:panel),useMaterial3:true,appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
 }
 class Gate extends StatefulWidget{const Gate({super.key});@override State<Gate>createState()=>_GateState();}
 class _GateState extends State<Gate>{
@@ -46,28 +46,41 @@ class _GateState extends State<Gate>{
 }
 class Home extends StatefulWidget{const Home({super.key});@override State<Home>createState()=>_HomeState();}
 class _HomeState extends State<Home>{
- List<dynamic>items=[];bool busy=true;String?err;
- @override void initState(){super.initState();load();}
- Future<void>load()async{if(mounted)setState(()=>busy=true);try{items=(await Api.call('/api/portals'))['portals']??[];err=null;}catch(e){err=e.toString();}if(mounted)setState(()=>busy=false);}
- Future<void>add()async{final ok=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>const Add()));if(ok==true)load();}
- Future<void>deleteAutomation(Map<String,dynamic>x)async{
-  final name=(x['siteName']??x['siteUrl']??'এই Automation').toString();
-  final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
-   title:const Text('Automation Delete করবেন?'),
-   content:Text('$name\\n\\nএই ডিভাইস থেকে Automation ও অ্যাপের সংরক্ষিত নিউজের History মুছে যাবে। ওয়েবসাইটে আগে প্রকাশিত বা Pending নিউজ মুছে যাবে না।'),
-   actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));
-  if(ok!=true)return;
-  try{await Api.call('/api/portals/${x['id']??x['_id']}',method:'DELETE');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Automation মুছে ফেলা হয়েছে।')));await load();}
-  catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+ final email=TextEditingController(),password=TextEditingController();
+ bool hide=true,busy=false;String?error;
+ @override void dispose(){email.dispose();password.dispose();super.dispose();}
+ Future<void>login()async{
+  final e=email.text.trim(),p=password.text;
+  if(e.isEmpty||!e.contains('@')){setState(()=>error='সঠিক ইমেইল ঠিকানা লিখুন।');return;}
+  if(p.isEmpty){setState(()=>error='পাসওয়ার্ড লিখুন।');return;}
+  setState((){busy=true;error=null;});
+  try{
+   final r=await Api.call('/api/portals',method:'POST',body:{'siteUrl':'https://odhikar.news','adminSlug':'/wp-login.php','platform':'wordpress','adminEmail':e,'password':p});
+   final raw=r['portal'];if(raw==null)throw Exception('ওয়েবসাইট থেকে লগইন তথ্য পাওয়া যায়নি।');
+   if(!mounted)return;
+   await Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>Workspace(portal:Map<String,dynamic>.from(raw))));
+  }catch(e){if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ','').replaceAll('WordPress Connector login failed (HTTP 401):','ইমেইল অথবা পাসওয়ার্ড সঠিক নয়:'));}
+  finally{if(mounted)setState(()=>busy=false);}
  }
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('News Post Automate'),actions:[IconButton(tooltip:'Refresh',onPressed:load,icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:add,backgroundColor:accent,icon:const Icon(Icons.add),label:const Text('Create Automation')),body:RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(18),children:[
-  Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xFFFFECEE),borderRadius:BorderRadius.circular(20)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.auto_awesome,color:accent,size:30),SizedBox(height:12),Text('Device Automations',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF25252B))),SizedBox(height:8),Text('এই ডিভাইসে যুক্ত ওয়েবসাইটগুলো এখানে দেখাবে। Automation Delete করতে সেটির ওপর কিছুক্ষণ চেপে ধরুন।',style:TextStyle(color:Color(0xFF77777F))])),
-  const SizedBox(height:24),const Text('Your Automations',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-  if(busy)const Center(child:Padding(padding:EdgeInsets.all(30),child:CircularProgressIndicator())),
-  if(err!=null)Padding(padding:const EdgeInsets.all(12),child:Text(err!,style:const TextStyle(color:Colors.redAccent))),
-  if(!busy&&err==null&&items.isEmpty)const Padding(padding:EdgeInsets.all(28),child:Text('এই ডিভাইসে এখনো কোনো Automation তৈরি হয়নি। Create Automation চাপুন।',textAlign:TextAlign.center)),
-  ...items.map((p){final x=Map<String,dynamic>.from(p);return Card(child:ListTile(leading:WebsiteIcon(siteUrl:(x['siteUrl']??'').toString()),title:Text(x['siteName']??x['siteUrl']??'',style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text('${x['siteUrl']??''}\\nType: ${x['platform']??'wordpress'}  •  Admin: ${x['adminEmail']??'—'}'),isThreeLine:true,trailing:const Icon(Icons.chevron_right,color:muted),onLongPress:()=>deleteAutomation(x),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Workspace(portal:x)))));})
- ])));
+ @override Widget build(BuildContext c)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  const SizedBox(height:28),
+  Center(child:Container(width:86,height:86,decoration:BoxDecoration(color:accent,borderRadius:BorderRadius.circular(25)),child:const Icon(Icons.newspaper_rounded,color:Colors.white,size:48))),
+  const SizedBox(height:22),
+  const Text('অধিকার নিউজ',textAlign:TextAlign.center,style:TextStyle(fontSize:29,fontWeight:FontWeight.w800,color:Color(0xFF202027))),
+  const SizedBox(height:7),
+  const Text('নিউজ পাঠাতে আপনার ওয়েবসাইট অ্যাকাউন্ট দিয়ে লগইন করুন',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:14)),
+  const SizedBox(height:34),
+  const Text('ইমেইল',style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:8),
+  TextField(controller:email,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:const InputDecoration(hintText:'আপনার ওয়েবসাইটের ইমেইল')),
+  const SizedBox(height:18),
+  const Text('পাসওয়ার্ড',style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:8),
+  TextField(controller:password,obscureText:hide,decoration:InputDecoration(hintText:'ওয়েবসাইটের পাসওয়ার্ড',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),
+  if(error!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(error!,style:const TextStyle(color:Colors.red,fontSize:13))),
+  const SizedBox(height:24),
+  SizedBox(height:52,child:FilledButton(onPressed:busy?null:login,child:busy?const SizedBox(width:22,height:22,child:CircularProgressIndicator(color:Colors.white,strokeWidth:2)):const Text('লগইন করুন',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)))),
+  const SizedBox(height:20),
+  const Text('শুধু Odhikar News • সুরক্ষিত সংযোগ',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12))
+ ]))))));
 }
 class WebsiteIcon extends StatelessWidget{
  final String siteUrl;
@@ -120,9 +133,9 @@ class _WorkspaceState extends State<Workspace>{
  String status(dynamic s)=>s=='publish'?'Published':s=='pending'?'Pending Review':s.toString();
  Future<void>removePost(Map<String,dynamic>p)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('নিউজ Delete করবেন?'),content:Text(p['title']??''),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))]));if(ok!=true)return;try{await Api.call('/api/portals/$pid/posts/${p['id']}',method:'DELETE');await refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
  void showDetails(Map<String,dynamic>p)=>showDialog(context:context,builder:(c)=>AlertDialog(title:Row(children:[const Expanded(child:Text('News Details')),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))]),content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(p['title']??'',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:10),Text('Status: ${status(p['status'])}'),Text('Category: ${p['categoryName']??'—'}'),Text('Date: ${p['date']??'—'}'),if(p['status']=='publish'&&p['url']!=null)SelectableText(p['url']),if(p['status']!='publish')const Text('Administrator-এর approval-এর অপেক্ষায় আছে।')])),actions:[if(p['status']=='publish'&&p['url']!=null)TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:p['url'].toString())),child:const Text('Copy Link')),if(p['status']=='publish'&&p['url']!=null)FilledButton(onPressed:()async{final u=Uri.tryParse(p['url'].toString());if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('Open News')),if(canDelete)TextButton(onPressed:(){Navigator.pop(c);removePost(p);},child:const Text('Delete'))]));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Row(children:[WebsiteIcon(siteUrl:(widget.portal['siteUrl']??'').toString()),const SizedBox(width:10),Expanded(child:Text(widget.portal['siteName']??'Automation',maxLines:1,overflow:TextOverflow.ellipsis))]),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('অধিকার নিউজ'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- const Text('নতুন নিউজ',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
+ const Text('নতুন নিউজ / Add Post',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
  TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
  TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
  TextFormField(controller:body,minLines:7,maxLines:15,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
