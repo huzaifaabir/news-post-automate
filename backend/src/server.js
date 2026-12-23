@@ -10,22 +10,31 @@ function installationId(req){const id=String(req.headers['x-installation-id']||'
 function requireDevice(req,res,next){const id=installationId(req);if(!id)return res.status(400).json({error:'ডিভাইস পরিচয় পাওয়া যায়নি। অ্যাপটি আপডেট করে আবার চালু করুন।'});req.installationId=id;next();}
 function privateIp(ip){if(net.isIPv4(ip)){const p=ip.split('.').map(Number);return p[0]===10||p[0]===127||p[0]===0||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)||p[0]>=224;}const s=ip.toLowerCase();return s==='::'||s==='::1'||s.startsWith('fc')||s.startsWith('fd')||s.startsWith('fe80:');}
 async function publicSite(value){let u;try{u=new URL(value);}catch{throw Error('সঠিক Website URL দিন।');}if(u.protocol!=='https:'||u.username||u.password||u.hostname==='localhost'||u.hostname.endsWith('.local')||net.isIP(u.hostname))throw Error('শুধু public HTTPS ওয়েবসাইট ব্যবহার করা যাবে।');const ips=await lookup(u.hostname,{all:true});if(!ips.length||ips.some(x=>privateIp(x.address)))throw Error('ওয়েবসাইটের public address যাচাই করা যায়নি।');return u;}
-function cookies(h){const a=typeof h.getSetCookie==='function'?h.getSetCookie():[h.get('set-cookie')||''];return a.map(x=>x.split(';')[0]).filter(Boolean).join('; ');}
 async function login(portal){
- const site=new URL(portal.siteUrl);let path=portal.adminSlug.startsWith('/')?portal.adminSlug:'/'+portal.adminSlug;if(path==='/wp-admin'||path==='/wp-admin/')path='/wp-login.php';
- const loginUrl=new URL(path,site);if(loginUrl.origin!==site.origin)throw Error('Admin login path একই ওয়েবসাইটের হতে হবে।');
- const password=decryptSecret(portal.credential);const form=new URLSearchParams({log:portal.adminEmail,pwd:password,'wp-submit':'Log In',redirect_to:new URL('/wp-admin/',site).toString(),testcookie:'1'});
- const r=await fetch(loginUrl,{method:'POST',redirect:'manual',headers:{'content-type':'application/x-www-form-urlencoded','user-agent':'NewsPostAutomate/1.0'},body:form.toString(),signal:AbortSignal.timeout(25000)});
- let cookie=cookies(r.headers);if(!cookie.includes('wordpress_logged_in_')){const t=(await r.text()).slice(0,100000);if(/captcha|challenge|cloudflare|wordfence|security check/i.test(t))throw Error('ওয়েবসাইটের security challenge লগইন আটকে দিয়েছে।');throw Error('WordPress login ব্যর্থ। সংরক্ষিত Admin Email/Password বা Login Path পরীক্ষা করুন।');}
- const dash=await fetch(new URL('/wp-admin/',site),{headers:{cookie,'user-agent':'NewsPostAutomate/1.0'},redirect:'follow',signal:AbortSignal.timeout(25000)});if(!dash.ok)throw Error('WordPress Dashboard access পাওয়া যায়নি।');
- const html=await dash.text();let nonce=(html.match(/["']nonce["']\s*:\s*["']([a-f0-9]{10})["']/i)||html.match(/wpApiSettings\s*=\s*\{[^}]*"nonce"\s*:\s*"([a-f0-9]{10})"/i)||[])[1];
- if(!nonce){const m=html.match(/wpApiSettings[^;]{0,300}/);if(m){const n=m[0].match(/nonce.{0,20}?([a-f0-9]{10})/i);if(n)nonce=n[1];}}
- if(!nonce)throw Error('WordPress REST nonce পাওয়া যায়নি। সাইটের security/plugin বাধা দিতে পারে।');
- const headers={cookie,'X-WP-Nonce':nonce,'user-agent':'NewsPostAutomate/1.0','accept':'application/json'};
- const me=await fetch(new URL('/wp-json/npa/v1/site',site),{headers,signal:AbortSignal.timeout(20000)});if(!me.ok){const raw=await me.text();let detail=raw;try{const j=JSON.parse(raw);detail=j.message||j.code||raw;}catch{}throw Error('WordPress Connector যাচাই ব্যর্থ (HTTP '+me.status+'): '+String(detail).slice(0,220));}const info=await me.json();const user=info.user||{};const roles=Array.isArray(user.roles)?user.roles:[];if(typeof user.can_publish!=='boolean'||typeof user.can_upload!=='boolean'||typeof user.can_delete!=='boolean'||typeof user.can_edit_posts!=='boolean')throw Error('Connector plugin থেকে প্রকৃত WordPress permission পাওয়া যায়নি। Plugin আপডেট করুন।');if(!user.can_edit_posts||!user.can_upload)throw Error('এই WordPress account-এ প্রয়োজনীয় permission নেই। edit_posts: '+user.can_edit_posts+', upload_files: '+user.can_upload+'. Administrator account ও upload permission যাচাই করুন।');
- return {site,cookie,nonce,headers,roles,canPublish:user.can_publish===true,canUpload:user.can_upload===true,canDelete:user.can_delete===true,user,siteName:info.name};
+ const site=new URL(portal.siteUrl);
+ let path=portal.adminSlug.startsWith('/')?portal.adminSlug:'/'+portal.adminSlug;
+ if(path==='/wp-admin'||path==='/wp-admin/')path='/wp-login.php';
+ const loginUrl=new URL(path,site);
+ if(loginUrl.origin!==site.origin)throw Error('Admin login path একই ওয়েবসাইটের হতে হবে।');
+ const password=decryptSecret(portal.credential);
+ // Authenticate directly through the connector's short-lived app session.
+ // This avoids browser login cookies and REST nonce checks that commonly fail
+ // behind WordPress security/cache plugins on Android clients.
+ const sessionUrl=new URL('/wp-json/npa/v1/session',site);
+ const r=await fetch(sessionUrl,{method:'POST',headers:{'content-type':'application/json','accept':'application/json','user-agent':'NewsPostAutomate/1.1'},body:JSON.stringify({username:portal.adminEmail,password}),signal:AbortSignal.timeout(25000)});
+ const data=await r.json().catch(()=>({}));
+ if(!r.ok||!data.token){
+   const detail=data.message||data.code||'WordPress connector session could not be created.';
+   throw Error('WordPress Connector login failed (HTTP '+r.status+'): '+String(detail).slice(0,220)+'। Connector plugin 1.1.0 ইনস্টল/আপডেট করুন।');
+ }
+ const headers={Authorization:'Bearer '+data.token,'accept':'application/json','user-agent':'NewsPostAutomate/1.1'};
+ const me=await fetch(new URL('/wp-json/npa/v1/site',site),{headers,signal:AbortSignal.timeout(20000)});
+ if(!me.ok){const raw=await me.text();let detail=raw;try{const j=JSON.parse(raw);detail=j.message||j.code||raw;}catch{}throw Error('WordPress Connector permission check failed (HTTP '+me.status+'): '+String(detail).slice(0,220));}
+ const info=await me.json();const user=info.user||{};const roles=Array.isArray(user.roles)?user.roles:[];
+ if(typeof user.can_publish!=='boolean'||typeof user.can_upload!=='boolean'||typeof user.can_delete!=='boolean'||typeof user.can_edit_posts!=='boolean')throw Error('Connector plugin থেকে permission তথ্য পাওয়া যায়নি। Plugin 1.1.0 ইনস্টল করুন।');
+ if(!user.can_edit_posts||!user.can_upload)throw Error('এই WordPress account-এ প্রয়োজনীয় permission নেই। edit_posts: '+user.can_edit_posts+', upload_files: '+user.can_upload+'. Administrator account ও upload permission যাচাই করুন।');
+ return {site,headers,roles,canPublish:user.can_publish===true,canUpload:user.can_upload===true,canDelete:user.can_delete===true,user,siteName:info.name};
 }
-
 async function khelaLogin(portal){
  const password=decryptSecret(portal.credential);
  const site=new URL(portal.siteUrl);
