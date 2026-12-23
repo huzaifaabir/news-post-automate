@@ -194,7 +194,7 @@ final class NPA_Connector {
         $query = new WP_Query([
             'post_type' => 'post',
             'post_status' => ['publish', 'pending', 'draft', 'future', 'private'],
-            'author' => get_current_user_id(),
+            'author' => current_user_can('edit_others_posts') ? '' : get_current_user_id(),
             'posts_per_page' => 100,
             'orderby' => 'date',
             'order' => 'DESC'
