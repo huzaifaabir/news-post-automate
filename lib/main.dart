@@ -82,7 +82,7 @@ class _AddState extends State<Add>{
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),body=TextEditingController();
- List<dynamic>categories=[],posts=[];int?categoryId;File?image;bool loading=true,sending=false,canPublish=false,canUpload=false,canDelete=false;String?error;
+ List<dynamic>categories=[],posts=[];String?categoryId;File?image;bool loading=true,sending=false,canPublish=false,canUpload=false,canDelete=false;String?error;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  @override void initState(){super.initState();refresh();}@override void dispose(){headline.dispose();subtitle.dispose();body.dispose();super.dispose();}
  Future<void>refresh()async{setState(()=>loading=true);try{final a=await Api.call('/api/portals/$pid/categories');final b=await Api.call('/api/portals/$pid/posts');categories=a['categories']??[];posts=b['posts']??[];canPublish=b['canPublish']==true;canUpload=b['canUpload']==true;canDelete=b['canDelete']==true;error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
@@ -97,7 +97,7 @@ class _WorkspaceState extends State<Workspace>{
  TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
  TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
  TextFormField(controller:body,minLines:7,maxLines:15,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
- DropdownButtonFormField<int>(value:categoryId,decoration:const InputDecoration(labelText:'Category'),items:categories.map((x)=>DropdownMenuItem<int>(value:x['id'] as int,child:Text(x['name'].toString()))).toList(),onChanged:(v)=>setState(()=>categoryId=v)),const SizedBox(height:14),
+ DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v)=>setState(()=>categoryId=v)),const SizedBox(height:14),
  const Text('Featured Image *'),const SizedBox(height:8),if(image!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(image!,height:180,width:double.infinity,fit:BoxFit.cover)),if(image==null)const Text('কোনো ছবি নির্বাচন করা হয়নি',style:TextStyle(color:muted)),
  Row(children:[OutlinedButton.icon(onPressed:pick,icon:const Icon(Icons.photo_library),label:const Text('ছবি নির্বাচন')),if(image!=null)TextButton(onPressed:()=>setState(()=>image=null),child:const Text('Remove'))]),
  if(!canUpload)const Text('এই WordPress অ্যাকাউন্টে upload_files permission নেই। ছবি আপলোডের অনুমতি ছাড়া নিউজ পাঠানো যাবে না।',style:TextStyle(color:Colors.orangeAccent)),
