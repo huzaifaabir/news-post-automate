@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate PHP syntax
+        run: php -l wordpress-plugin/news-post-automate/news-post-automate.php
       - name: Build installable plugin ZIP
         run: |
           mkdir -p dist
