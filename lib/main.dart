@@ -226,7 +226,7 @@ Future<void>submit()async{
   final title=headline.text.trim();
   final fields={'title':title,'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString(),'imageCaption':imageCaption.text.trim()};
   final r=selected!=null?await Api.upload('/api/portals/$pid/posts',fields,selected):await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);
-  headline.clear();subtitle.clear();body.clear();imageCaption.clear();await store.delete(key:imageStoreKey);setState((){image=null;imagePath=null;showComposer=false;});
+  headline.clear();subtitle.clear();body.clear();imageCaption.clear();await store.delete(key:imageStoreKey);setState((){image=null;imagePath=null;});
   if(mounted&&Navigator.of(context).canPop())Navigator.of(context).pop();
   await refresh();
   if(mounted){final p=Map<String,dynamic>.from(r['post']??{});await showResultDialog(title:title,published:p['status']=='publish',url:p['url']?.toString());}
