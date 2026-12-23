@@ -1,11 +1,11 @@
 <?php
 /**
- * Plugin Name: News Post Automate Connector
- * Description: Secure REST API connector for the News Post Automate Android app.
+ * Plugin Name: Odhikar Admin Connector
+ * Description: Secure REST API connector for the Odhikar Admin Android app.
  * Version: 1.2.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
- * Author: News Post Automate
+ * Author: Odhikar Admin
  * License: GPL-2.0-or-later
  */
 if (!defined('ABSPATH')) { exit; }
