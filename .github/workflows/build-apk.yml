@@ -61,6 +61,80 @@ jobs:
           PY
           test -f android/app/google-services.json
 
+      - name: Apply AGP 9 compatibility workaround for html_editor_enhanced
+        run: |
+          mkdir -p android
+          touch android/gradle.properties
+          if ! grep -q '^android.r8.proguardAndroidTxt.disallowed=false
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Missing ANDROID_KEYSTORE_BASE64 secret" && exit 1)
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/odhikar-admin-upload.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/odhikar-admin-upload.jks"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/odhikar-admin-upload.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/build.gradle.kts')
+          s = p.read_text()
+          if 'create("release")' not in s:
+              s = s.replace('buildTypes {', '''signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+              buildTypes {''', 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+          p.write_text(s)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Rasterize custom launcher icon SVGs
+        run: |
+          python3 -m pip install --quiet cairosvg
+          python3 - <<'PY'
+          import cairosvg
+          cairosvg.svg2png(url='assets/app_icon.svg', write_to='assets/app_icon.png', output_width=1024, output_height=1024)
+          cairosvg.svg2png(url='assets/app_icon_foreground.svg', write_to='assets/app_icon_foreground.png', output_width=1024, output_height=1024)
+          PY
+
+      - name: Generate launcher icon when provided
+        run: |
+          if [ -f assets/app_icon.png ] && [ -f assets/app_icon_foreground.png ]; then
+            dart run flutter_launcher_icons
+            # flutter create and flutter_launcher_icons both define this color; keep the generated launcher color.
+            rm -f android/app/src/main/res/values/ic_launcher_background.xml
+          else
+            echo "Custom launcher icon assets missing; stopping build." && exit 1
+          fi
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: odhikar-admin-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+ android/gradle.properties; then
+            echo 'android.r8.proguardAndroidTxt.disallowed=false' >> android/gradle.properties
+          fi
+
       - name: Configure release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
