@@ -181,7 +181,9 @@ final class NPA_Connector {
     public static function get_profile() {
         $user = self::app_user();
         if (!$user) return new WP_Error('npa_unauthorized', 'Connector session expired.', ['status' => 401]);
-        $avatar_id = (int) get_user_meta($user->ID, 'npa_profile_avatar_id', true);
+        // Odhikar Profile Avatar plugin stores the custom image under this key.
+        $avatar_id = (int) get_user_meta($user->ID, 'odhikar_custom_avatar_id', true);
+        if (!$avatar_id) $avatar_id = (int) get_user_meta($user->ID, 'npa_profile_avatar_id', true);
         $avatar = $avatar_id ? wp_get_attachment_image_url($avatar_id, 'thumbnail') : get_avatar_url($user->ID, ['size' => 256]);
         $first_name = (string) get_user_meta($user->ID, 'first_name', true);
         $last_name = (string) get_user_meta($user->ID, 'last_name', true);
@@ -220,7 +222,15 @@ final class NPA_Connector {
         }
         $result = wp_update_user(['ID' => $user->ID, 'first_name' => $first, 'last_name' => $last, 'display_name' => $display]);
         if (is_wp_error($result)) return $result;
-        if ($avatar_id && get_post_type($avatar_id) === 'attachment') update_user_meta($user->ID, 'npa_profile_avatar_id', $avatar_id);
+        if ($avatar_id) {
+            if (get_post_type($avatar_id) !== 'attachment' || !wp_attachment_is_image($avatar_id)) {
+                return new WP_Error('npa_invalid_avatar', 'নির্বাচিত প্রোফাইল ছবিটি বৈধ নয়।', ['status' => 400]);
+            }
+            if (!current_user_can('edit_user', $user->ID)) return new WP_Error('npa_avatar_forbidden', 'প্রোফাইল ছবি পরিবর্তনের অনুমতি নেই।', ['status' => 403]);
+            // Keep the Odhikar Profile Avatar plugin and app in sync.
+            update_user_meta($user->ID, 'odhikar_custom_avatar_id', $avatar_id);
+            update_user_meta($user->ID, 'npa_profile_avatar_id', $avatar_id);
+        }
         if ($password !== '') wp_set_password($password, $user->ID);
         return self::get_profile();
     }
