@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin Connector
  * Description: Secure REST API connector for the Odhikar Admin Android app.
- * Version: 1.4.4
+ * Version: 1.4.5
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
