@@ -11,7 +11,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
-import 'package:html_editor_enhanced/html_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -50,6 +49,30 @@ class Api{
  }
 }
 
+String htmlToPlainText(String html) {
+  return html
+      .replaceAll(RegExp(r'<br\\s*/?>', caseSensitive: false), '\\n')
+      .replaceAll(RegExp(r'</(p|div|h[1-6]|li)\\s*>', caseSensitive: false), '\\n\\n')
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&quot;', '"')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&')
+      .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+      .trim();
+}
+String plainTextToHtml(String text) {
+  String escape(String value) => value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  return text.trim().split(RegExp(r'\\n\\s*\\n')).where((p) => p.trim().isNotEmpty)
+      .map((p) => '<p>${escape(p.trim()).replaceAll('\\n', '<br>')}</p>')
+      .join();
+}
 String constrainEditorImages(String html) {
   return html.replaceAllMapped(
     RegExp(r'<img\b([^>]*)>', caseSensitive: false),
@@ -141,46 +164,43 @@ class _HomeState extends State<Home>{
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
- final body=HtmlEditorController();
- bool editorReady=false;
+ final body=TextEditingController();
+ String notificationStatus='নোটিফিকেশন সেটআপ হচ্ছে…';
+ bool notificationEnabled=false,notificationBusy=false,_pushListenersAttached=false;
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
  @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
- Future<void> insertInlineImage() async {
-  try {
-   final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90);
-   if (picked == null) return;
-   final file = File(picked.path);
-   if (await file.length() > 8 * 1024 * 1024) throw Exception('ছবির সাইজ ৮ MB-এর বেশি।');
-   final uploaded = await Api.upload('/api/portals/${pid}/posts/inline-image', {'caption': 'সংবাদের ভেতরের ছবি'}, file);
-   final url = (uploaded['url'] ?? '').toString();
-   if (!url.startsWith('http')) throw Exception('ছবির URL পাওয়া যায়নি।');
-   if(!editorReady)throw Exception('Editor এখনো প্রস্তুত হয়নি। একটু পরে আবার চেষ্টা করুন।');
-   final safeUrl=url.replaceAll('"','%22');
-   body.insertHtml('<p style="text-align:center;margin:12px 0;"><img src="$safeUrl" alt="" style="width:75%;max-width:75%;height:auto;display:block;margin:0 auto;object-fit:contain;border-radius:8px;" /></p><p><br></p>');
-   _composerRefresh?.call();
-   if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সংবাদের ভেতরে ছবি যোগ হয়েছে।')));
-  } catch (e) {
-   if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ছবি যোগ করা যায়নি: $e')));
-  }
- }
  Future<void> openComposer()async{
   final draftKey='news_draft_$pid';Map<String,dynamic>? draft;
   try{final raw=await store.read(key:draftKey);if(raw!=null){final v=jsonDecode(raw);if(v is Map)draft=Map<String,dynamic>.from(v);}}catch(e){debugPrint('Draft read failed: $e');}
-  headline.text=(draft?['headline']??'').toString();subtitle.text=(draft?['subtitle']??'').toString();imageCaption.text=(draft?['imageCaption']??'').toString();categoryId=draft?['categoryId']?.toString();
+  headline.text=(draft?['headline']??'').toString();subtitle.text=(draft?['subtitle']??'').toString();imageCaption.text=(draft?['imageCaption']??'').toString();categoryId=draft?['categoryId']?.toString();body.text=htmlToPlainText((draft?['content']??'').toString());
   final path=(draft?['imagePath']??imagePath)?.toString();if(path!=null&&path.isNotEmpty&&await File(path).exists()){imagePath=path;image=File(path);}else if(draft==null){image=null;imagePath=null;}
   int step=0;bool saved=false;String preview='';
   try{await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,refreshDialog){
    _composerRefresh=()=>refreshDialog((){});
-   Future<void> closeDraft()async{String html='';try{if(editorReady)html=await body.getText();}catch(_){}final plain=html.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim();if(headline.text.trim().isNotEmpty||subtitle.text.trim().isNotEmpty||plain.isNotEmpty){await store.write(key:draftKey,value:jsonEncode({'headline':headline.text,'subtitle':subtitle.text,'content':html,'categoryId':categoryId,'imageCaption':imageCaption.text,'imagePath':image?.path??imagePath,'savedAt':DateTime.now().toIso8601String()}));if(image!=null)await store.write(key:imageStoreKey,value:image!.path);saved=true;}if(d.mounted)Navigator.pop(d);}
+   Future<void> closeDraft()async{final text=body.text;final plain=text.trim();if(headline.text.trim().isNotEmpty||subtitle.text.trim().isNotEmpty||plain.isNotEmpty){await store.write(key:draftKey,value:jsonEncode({'headline':headline.text,'subtitle':subtitle.text,'content':text,'categoryId':categoryId,'imageCaption':imageCaption.text,'imagePath':image?.path??imagePath,'savedAt':DateTime.now().toIso8601String()}));if(image!=null)await store.write(key:imageStoreKey,value:image!.path);saved=true;}if(d.mounted)Navigator.pop(d);}
    final author=(profile['display_name']??profile['name']??profile['user_login']??'').toString();final matches=categories.where((x)=>x['id'].toString()==(categoryId??'')).toList();final cat=matches.isEmpty?'':(matches.first['name']??'').toString();
    Widget editor()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800))),TextButton.icon(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,size:20),label:const Text('ছবি যোগ করুন'))]),
-    const Padding(padding:EdgeInsets.only(bottom:8),child:Text('এখানে সংবাদ লিখুন। ছবি যোগ করলে লেখার মধ্যেই সীমিত আকারে বসবে।',style:TextStyle(color:muted,fontSize:12))),
-    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false,customOptions:r'''popover: { image: [['remove', ['removeMedia']]] }'''),htmlToolbarOptions:HtmlToolbarOptions(defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
+    const Text('বিস্তারিত সংবাদ *',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800)),
+    const Padding(padding:EdgeInsets.only(top:6,bottom:8),child:Text('এখানে সরাসরি সংবাদ লিখুন। প্রতিটি অনুচ্ছেদের মাঝে একটি খালি লাইন রাখুন।',style:TextStyle(color:muted,fontSize:12))),
+    TextField(
+      controller:body,
+      keyboardType:TextInputType.multiline,
+      textCapitalization:TextCapitalization.sentences,
+      textInputAction:TextInputAction.newline,
+      minLines:12,
+      maxLines:null,
+      scrollPadding:const EdgeInsets.only(bottom:220),
+      decoration:const InputDecoration(
+        hintText:'এখানে বিস্তারিত সংবাদ লিখুন…',
+        alignLabelWithHint:true,
+        contentPadding:EdgeInsets.all(14),
+        border:OutlineInputBorder(),
+      ),
+    ),
    ]);
    Widget content;
    if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -219,8 +239,7 @@ class _WorkspaceState extends State<Workspace>{
      Expanded(child:FilledButton(onPressed:sending?null:()async{
       if(step==0){
        if(headline.text.trim().isEmpty){await showDialog<void>(context:d,builder:(a)=>AlertDialog(title:const Text('শিরোনাম প্রয়োজন'),content:const Text('পরবর্তী ধাপে যাওয়ার আগে সংবাদের শিরোনাম লিখুন।'),actions:[FilledButton(onPressed:()=>Navigator.pop(a),child:const Text('ঠিক আছে'))]));return;}
-       final html=await body.getText();
-       preview=html.replaceAll(RegExp(r'<(br|/p|/div|/h[1-6])[^>]*>',caseSensitive:false),'\n').replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').replaceAll('&amp;','&').replaceAll('&quot;','"').trim();
+       preview=body.text.trim();
        if(preview.isEmpty){await showDialog<void>(context:d,builder:(a)=>AlertDialog(title:const Text('বিস্তারিত সংবাদ প্রয়োজন'),content:const Text('পরবর্তী ধাপে যাওয়ার আগে বিস্তারিত সংবাদ লিখুন।'),actions:[FilledButton(onPressed:()=>Navigator.pop(a),child:const Text('ঠিক আছে'))]));return;}
        refreshDialog(()=>step=1);return;
       }
@@ -232,24 +251,38 @@ class _WorkspaceState extends State<Workspace>{
   }));}finally{_composerRefresh=null;if(saved&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('আপনার লেখা Draft হিসেবে সংরক্ষণ করা হয়েছে।')));}
  }
 Future<void> setupPushNotifications() async {
+  if(notificationBusy)return;
+  if(mounted)setState(()=>notificationBusy=true);
   try {
    final messaging=FirebaseMessaging.instance;
-   final permission=await messaging.requestPermission(alert:true,badge:true,sound:true,provisional:false);
-   if(permission.authorizationStatus==AuthorizationStatus.denied)throw Exception('এই অ্যাপের Notification permission বন্ধ আছে। Android Settings থেকে Allow করুন।');
    final androidNotifications=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-   await androidNotifications?.requestNotificationsPermission();
+   final localGranted=await androidNotifications?.requestNotificationsPermission();
+   final permission=await messaging.requestPermission(alert:true,badge:true,sound:true,provisional:false);
+   if(permission.authorizationStatus==AuthorizationStatus.denied||localGranted==false){
+    if(mounted)setState(()=>notificationStatus='নোটিফিকেশন অনুমতি বন্ধ। ফোনের Settings → Apps → Odhikar Admin → Notifications থেকে Allow করে আবার চেষ্টা করুন।');
+    return;
+   }
    final token=await messaging.getToken();
-   if(token==null||token.isEmpty)throw Exception('Firebase device token পাওয়া যায়নি।');
+   if(token==null||token.isEmpty)throw Exception('Firebase device token পাওয়া যায়নি। Firebase Android configuration পরীক্ষা করুন।');
    final registration=await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});
    if(registration['registered']!=true)throw Exception('সার্ভারে device token নিবন্ধন হয়নি।');
-   debugPrint('Push token registered; Firebase: ${registration['firebase']}');
-   messaging.onTokenRefresh.listen((fresh) async {try{final r=await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});debugPrint('Refreshed push token registered: ${r['registered']}');}catch(e){debugPrint('Push token refresh registration failed: $e');}});
-   FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final body=message.notification?.body??'';const details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true);await localNotifications.show(message.hashCode,title,body,const NotificationDetails(android:details));});
-   FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
-   final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
+   final firebaseReady=registration['firebase']=='configured';
+   if(mounted)setState((){
+    notificationEnabled=firebaseReady;
+    notificationStatus=firebaseReady?'নোটিফিকেশন চালু আছে':'ডিভাইস নিবন্ধিত, কিন্তু সার্ভারের Firebase সেটআপ সম্পূর্ণ নয়।';
+   });
+   if(!_pushListenersAttached){
+    _pushListenersAttached=true;
+    messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
+    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';const details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true);await localNotifications.show(message.hashCode,title,messageBody,const NotificationDetails(android:details));});
+    FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
+    final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
+   }
   } catch(e) {
    debugPrint('Push notification setup failed: $e');
-   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('নোটিফিকেশন চালু হয়নি: $e')));
+   if(mounted)setState(()=>notificationStatus='নোটিফিকেশন চালু হয়নি: ${e.toString().replaceFirst('Exception: ','')}');
+  } finally {
+   if(mounted)setState(()=>notificationBusy=false);
   }
  }
  Future<void>restoreSelectedImage()async{
@@ -274,7 +307,7 @@ Future<void> setupPushNotifications() async {
    }
   }catch(e){debugPrint('Image recovery failed: $e');}
  }
-@override void dispose(){headline.dispose();subtitle.dispose();imageCaption.dispose();searchController.dispose();super.dispose();}
+@override void dispose(){headline.dispose();subtitle.dispose();imageCaption.dispose();body.dispose();searchController.dispose();super.dispose();}
  Future<void>logout()async{
   final confirm=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
    title:const Text('লগআউট করতে চান?'),
@@ -363,14 +396,11 @@ Future<void>submit()async{
  setState(()=>sending=true);
  _composerRefresh?.call();
  try{
-  // Let Flutter paint the busy state before reading the WebView editor.
-  await Future.delayed(const Duration(milliseconds:80));
-  if(!editorReady)throw Exception('সংবাদ লেখার ঘরটি এখনো প্রস্তুত হয়নি। একটু অপেক্ষা করে আবার চেষ্টা করুন।');
+  await Future.delayed(const Duration(milliseconds:40));
   if(headline.text.trim().isEmpty)throw Exception('সংবাদের শিরোনাম লিখুন।');
   if(categoryId==null)throw Exception('একটি বিভাগ নির্বাচন করুন।');
-  var editorHtml=await body.getText().timeout(const Duration(seconds:20),onTimeout:()=>throw Exception('সংবাদের লেখা পড়তে সময় বেশি লাগছে। আবার চেষ্টা করুন।'));
-  editorHtml=constrainEditorImages(editorHtml);
-  if(editorHtml.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim().isEmpty)throw Exception('বিস্তারিত সংবাদ লিখুন।');
+  if(body.text.trim().isEmpty)throw Exception('বিস্তারিত সংবাদ লিখুন।');
+  final editorHtml=plainTextToHtml(body.text);
   final selected=image??(imagePath==null?null:File(imagePath!));
   if(selected!=null&&!await selected.exists())throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');
   if(selected!=null&&!canUpload)throw Exception('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া নিউজ পাঠাতে পারবেন।');
@@ -383,7 +413,7 @@ Future<void>submit()async{
   final p=Map<String,dynamic>.from(r['post']??{});
   final status=(p['status']??'').toString();
   if(status.isEmpty)throw Exception('সার্ভার থেকে পোস্টের অবস্থা নিশ্চিত করা যায়নি। নিউজ তালিকা Refresh করে যাচাই করুন।');
-  headline.clear();subtitle.clear();body.setText('');imageCaption.clear();
+  headline.clear();subtitle.clear();body.clear();imageCaption.clear();
   await store.delete(key:imageStoreKey);
   await store.delete(key:'news_draft_$pid');
   setState((){image=null;imagePath=null;});
@@ -454,6 +484,14 @@ Future<void>editPost(Map<String,dynamic>p)async{
  void showDetails(Map<String,dynamic>p)=>showDialog(context:context,builder:(c)=>AlertDialog(title:Row(children:[const Expanded(child:Text('News Details')),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))]),content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(p['title']??'',style:const TextStyle(fontWeight:FontWeight.bold)),if((p['imageUrl']??'').toString().startsWith('http'))Padding(padding:const EdgeInsets.only(top:10,bottom:10),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.network(p['imageUrl'].toString(),width:double.infinity,height:190,fit:BoxFit.cover,errorBuilder:(_,__,___)=>Container(height:110,width:double.infinity,color:const Color(0xFFEAF1F1),alignment:Alignment.center,child:const Icon(Icons.broken_image_outlined,color:muted))))),Padding(padding:const EdgeInsets.only(top:2,bottom:8),child:Text('প্রেরক: ${[p['authorFirstName'],p['authorLastName']].where((x)=>x!=null&&x.toString().trim().isNotEmpty).join(' ').isNotEmpty?[p['authorFirstName'],p['authorLastName']].where((x)=>x!=null&&x.toString().trim().isNotEmpty).join(' '):(p['authorDisplayName']??'নাম পাওয়া যায়নি')}',style:const TextStyle(color:muted,fontWeight:FontWeight.w600))),const SizedBox(height:10),Text('Status: ${status(p['status'])}'),Text('Category: ${p['categoryName']??'—'}'),Text('Date: ${p['date']??'—'}'),const SizedBox(height:12),const Text('সংবাদের বিস্তারিত',style:TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:6),SelectableText((p['content']??'').toString().replaceAll(RegExp(r'<[^>]*>'),' ').replaceAll('&nbsp;',' ').trim()),if((p['imageCaption']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:10),child:Text('ছবির ক্যাপশন: ${p['imageCaption']}')),if(p['status']=='publish'&&p['url']!=null)SelectableText(p['url']),])),actions:[if(p['canEdit']==true)TextButton(onPressed:(){Navigator.pop(c);editPost(p);},child:const Text('Edit')),if(p['status']=='pending'&&canPublish)FilledButton(onPressed:(){Navigator.pop(c);publishPost(p);},child:const Text('Publish')),if(p['status']=='publish'&&p['url']!=null)TextButton(onPressed:()=>Clipboard.setData(ClipboardData(text:p['url'].toString())),child:const Text('Copy Link')),if(p['status']=='publish'&&p['url']!=null)FilledButton(onPressed:()async{final u=Uri.tryParse(p['url'].toString());if(u!=null)await launchUrl(u,mode:LaunchMode.externalApplication);},child:const Text('Open News')),if(p['canDelete']==true)TextButton(onPressed:(){Navigator.pop(c);removePost(p);},child:const Text('Delete'))]));
  @override Widget build(BuildContext c)=>initialLoading?const SplashScreen():Scaffold(appBar:AppBar(title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text((profile['first_name']??'').toString().trim().isNotEmpty?profile['first_name'].toString().trim():((profile['display_name']??'অধিকার অ্যাডমিন').toString().trim().split(RegExp(r'\\s+')).first),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(roleLabel,style:const TextStyle(fontSize:11,color:accent,fontWeight:FontWeight.w700))]),actions:[IconButton(tooltip:'প্রোফাইল',onPressed:openProfile,icon:CircleAvatar(radius:15,backgroundColor:accent,backgroundImage:(profile['avatar_url']??'').toString().startsWith('http')?NetworkImage(profile['avatar_url'].toString()):null,child:(profile['avatar_url']??'').toString().isEmpty?const Icon(Icons.person,color:Colors.white,size:18):null)),IconButton(onPressed:refresh,icon:const Icon(Icons.refresh)),IconButton(tooltip:'লগআউট',onPressed:logout,icon:const Icon(Icons.logout_rounded))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,28),children:[
  Container(width:double.infinity,padding:const EdgeInsets.symmetric(horizontal:18,vertical:19),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright]),borderRadius:BorderRadius.circular(18),boxShadow:[BoxShadow(color:bright.withOpacity(.18),blurRadius:18,offset:const Offset(0,7))]),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('অধিকার নিউজ ডেস্কে স্বাগতম',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800)),SizedBox(height:5),Text('আপনার নিউজ ডেস্ক, সব সংবাদ এক জায়গায়।',style:TextStyle(color:Colors.white70,fontSize:13))])),
+ const SizedBox(height:12),
+ Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),child:Row(children:[
+  Icon(notificationEnabled?Icons.notifications_active_rounded:Icons.notifications_off_outlined,color:notificationEnabled?Colors.green:Colors.orange,size:21),
+  const SizedBox(width:9),
+  Expanded(child:Text(notificationStatus,style:const TextStyle(fontSize:12,color:muted))),
+  const SizedBox(width:8),
+  IconButton(tooltip:'নোটিফিকেশন আবার চালু করুন',onPressed:notificationBusy?null:setupPushNotifications,icon:notificationBusy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh_rounded,color:accent)),
+ ]))),
  const SizedBox(height:13),Row(children:[statCard('publish','প্রকাশিত',publishedCount,Icons.check_circle_outline),const SizedBox(width:8),statCard('pending','পেন্ডিং',pendingCount,Icons.hourglass_empty,pending:true),const SizedBox(width:8),statCard('draft','Draft',draftCount,Icons.drafts_outlined)]),
  const SizedBox(height:18),TextField(controller:searchController,onChanged:(v)=>setState(()=>searchQuery=v),decoration:InputDecoration(hintText:'শিরোনাম, লেখক, তারিখ বা ক্যাটাগরি খুঁজুন',prefixIcon:const Icon(Icons.search),suffixIcon:searchQuery.isEmpty?null:IconButton(onPressed:(){searchController.clear();setState(()=>searchQuery='');},icon:const Icon(Icons.close)),filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE6E9EC))),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE6E9EC))))),
  const SizedBox(height:18),Row(children:[Expanded(child:Text(selectedFilter=='all'?'সকল নিউজ':selectedFilter=='publish'?'প্রকাশিত নিউজ':selectedFilter=='pending'?'Pending নিউজ':'Draft নিউজ',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),if(selectedFilter!='all')TextButton(onPressed:()=>setState(()=>selectedFilter='all'),child:const Text('সব দেখুন')),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('রিফ্রেশ'))]),
