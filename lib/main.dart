@@ -135,10 +135,9 @@ class _WorkspaceState extends State<Workspace>{
      TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
      TextFormField(controller:body,minLines:6,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
      DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),validator:(v)=>v==null?'Category নির্বাচন করুন':null,onChanged:(v)=>setDialogState(()=>categoryId=v)),const SizedBox(height:14),
-     const Text('Featured Image (Optional)'),const SizedBox(height:8),
-     if(image!=null)ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(image!,height:160,width:double.infinity,fit:BoxFit.cover)),
-     if(image==null)const Text('কোনো ছবি নির্বাচন করা হয়নি',style:TextStyle(color:muted)),
-     Row(children:[OutlinedButton.icon(onPressed:canUpload?pick:null,icon:const Icon(Icons.photo_library),label:const Text('ছবি নির্বাচন')),if(image!=null)TextButton(onPressed:()async{await store.delete(key:imageStoreKey);if(mounted){setState((){image=null;imagePath=null;});setDialogState((){});}},child:const Text('Remove'))]),
+     const Text('থাম্বনেইল ছবি',style:TextStyle(fontWeight:FontWeight.w700,fontSize:14)),const SizedBox(height:8),
+     GestureDetector(onTap:canUpload?pick:null,child:CustomPaint(painter:DashedUploadBorder(),child:Container(width:double.infinity,padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFFFFFBFB),borderRadius:BorderRadius.circular(12)),child:image!=null?Column(children:[ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.file(image!,width:double.infinity,height:155,fit:BoxFit.cover)),const SizedBox(height:10),Row(children:[const Expanded(child:Text('ছবি নির্বাচন করা হয়েছে',style:TextStyle(fontWeight:FontWeight.w600,color:accent))),TextButton.icon(onPressed:canUpload?pick:null,icon:const Icon(Icons.refresh,size:17),label:const Text('পরিবর্তন')),TextButton.icon(onPressed:()async{await store.delete(key:imageStoreKey);if(mounted){setState((){image=null;imagePath=null;});setDialogState((){});}},icon:const Icon(Icons.delete_outline,size:17),label:const Text('মুছুন'))])]):Column(children:[Container(width:48,height:48,decoration:BoxDecoration(color:const Color(0xFFFFE9EC),borderRadius:BorderRadius.circular(14)),child:const Icon(Icons.cloud_upload_rounded,color:Color(0xFFC8102E),size:29)),const SizedBox(height:10),const Text('ছবি নির্বাচন করতে এখানে ট্যাপ করুন',textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:4),const Text('JPG, PNG, WEBP, GIF • সর্বোচ্চ ৫ MB',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:4),const Text('ছবি নির্বাচন করে পছন্দমতো Crop করতে পারবেন',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11))])))),
+     const SizedBox(height:12),
      TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)')),
      const SizedBox(height:12),SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:sending?null:submit,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Icon(Icons.send),label:Text(sending?'পাঠানো হচ্ছে...':(canPublish?'Publish করুন':'Review-এর জন্য পাঠান'))))
     ])))));
@@ -348,6 +347,19 @@ Future<void>editPost(Map<String,dynamic>p)async{
   }),
  ])),floatingActionButton:FloatingActionButton(onPressed:openComposer,shape:const CircleBorder(),child:const Icon(Icons.add_rounded,size:30)));
  }
+
+class DashedUploadBorder extends CustomPainter{
+ @override void paint(Canvas canvas,Size size){
+  final paint=Paint()..color=const Color(0xFFC8102E)..style=PaintingStyle.stroke..strokeWidth=1.6;
+  const radius=12.0,dash=7.0,gap=5.0;
+  final path=Path()..addRRect(RRect.fromRectAndRadius(Offset.zero&size,const Radius.circular(radius)));
+  for(final metric in path.computeMetrics()){
+   double distance=0;
+   while(distance<metric.length){final end=min(distance+dash,metric.length);canvas.drawPath(metric.extractPath(distance,end),paint);distance=end+gap;}
+  }
+ }
+ @override bool shouldRepaint(covariant CustomPainter oldDelegate)=>false;
+}
 
 class CropEditorDialog extends StatefulWidget{
  final File source;
