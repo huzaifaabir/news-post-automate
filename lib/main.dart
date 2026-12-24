@@ -588,7 +588,7 @@ class _AvatarCropDialogState extends State<AvatarCropDialog>{
    Row(children:[
     Expanded(child:OutlinedButton(onPressed:_saving?null:()=>Navigator.pop(context),child:const Text('বাতিল'))),
     const SizedBox(width:10),
-    Expanded(child:FilledButton(onPressed:_saving?_save:null,child:_saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('ছবি ব্যবহার করুন'))),
+    Expanded(child:FilledButton(onPressed:_saving?null:_save,child:_saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('ছবি ব্যবহার করুন'))),
    ]),
   ])),
  );
