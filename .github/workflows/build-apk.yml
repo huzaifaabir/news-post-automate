@@ -48,15 +48,15 @@ jobs:
               raise SystemExit('Flutter Android Gradle Kotlin files were not generated')
           s = settings.read_text()
           if 'com.google.gms.google-services' not in s:
-              s = s.replace('plugins {', 'plugins {\\n    id("com.google.gms.google-services") version "4.4.2" apply false', 1)
+              s = s.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services") version "4.4.2" apply false', 1)
           settings.write_text(s)
           a = app.read_text()
           if 'com.google.gms.google-services' not in a:
-              a = a.replace('plugins {', 'plugins {\\n    id("com.google.gms.google-services")', 1)
+              a = a.replace('plugins {', 'plugins {\n    id("com.google.gms.google-services")', 1)
           if 'isCoreLibraryDesugaringEnabled' not in a:
-              a = a.replace('compileOptions {', 'compileOptions {\\n        isCoreLibraryDesugaringEnabled = true', 1)
+              a = a.replace('compileOptions {', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', 1)
           if 'coreLibraryDesugaring(' not in a:
-              a += '\\n\\ndependencies {\\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\\n}\\n'
+              a += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
           app.write_text(a)
           PY
           test -f android/app/google-services.json
