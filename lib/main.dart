@@ -528,12 +528,85 @@ class _CropEditorDialogState extends State<CropEditorDialog>{
  }
 }
 
+
+class AvatarCropDialog extends StatefulWidget{
+ final File source;
+ const AvatarCropDialog({super.key,required this.source});
+ @override State<AvatarCropDialog> createState()=>_AvatarCropDialogState();
+}
+class _AvatarCropDialogState extends State<AvatarCropDialog>{
+ final GlobalKey _cropKey=GlobalKey();
+ final TransformationController _transform=TransformationController();
+ late final Future<Size> _sourceSize;
+ bool _saving=false,_positioned=false;
+ static const double _size=300;
+ @override void initState(){super.initState();_sourceSize=_readSize();}
+ Future<Size> _readSize()async{
+  final codec=await ui.instantiateImageCodec(await widget.source.readAsBytes());
+  final frame=await codec.getNextFrame();
+  final size=Size(frame.image.width.toDouble(),frame.image.height.toDouble());
+  frame.image.dispose();codec.dispose();return size;
+ }
+ @override void dispose(){_transform.dispose();super.dispose();}
+ Future<void> _save()async{
+  if(_saving)return;setState(()=>_saving=true);
+  try{
+   await WidgetsBinding.instance.endOfFrame;
+   final boundary=_cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+   if(boundary==null)throw Exception('Crop preview প্রস্তুত হয়নি।');
+   final shot=await boundary.toImage(pixelRatio:512/_size);
+   final data=await shot.toByteData(format:ui.ImageByteFormat.png);shot.dispose();
+   if(data==null)throw Exception('ছবি তৈরি করা যায়নি।');
+   final decoded=img.decodeImage(data.buffer.asUint8List());
+   if(decoded==null)throw Exception('ছবি পড়া যাচ্ছে না।');
+   final square=img.copyResizeCropSquare(decoded,size:512,interpolation:img.Interpolation.average);
+   final bytes=img.encodeJpg(square,quality:90);
+   final out=File('${Directory.systemTemp.path}/odhikar_avatar_${DateTime.now().microsecondsSinceEpoch}.jpg');
+   await out.writeAsBytes(bytes,flush:true);
+   if(mounted)Navigator.pop(context,out);
+  }catch(e){if(mounted){setState(()=>_saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Crop করা যায়নি: $e')));}}
+ }
+ @override Widget build(BuildContext context)=>Dialog(
+  insetPadding:const EdgeInsets.all(18),
+  child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
+   const Text('প্রোফাইল ছবি ঠিক করুন',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
+   const SizedBox(height:14),
+   FutureBuilder<Size>(future:_sourceSize,builder:(context,snapshot){
+    if(!snapshot.hasData)return const SizedBox(width:_size,height:_size,child:Center(child:CircularProgressIndicator()));
+    final source=snapshot.data!;
+    final cover=max(_size/source.width,_size/source.height);
+    final childW=source.width*cover,childH=source.height*cover;
+    if(!_positioned){_positioned=true;WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)_transform.value=Matrix4.translationValues((_size-childW)/2,(_size-childH)/2,0);});}
+    return ClipOval(child:SizedBox(width:_size,height:_size,child:RepaintBoundary(key:_cropKey,child:ClipRect(child:InteractiveViewer(
+     transformationController:_transform,minScale:1,maxScale:5,boundaryMargin:EdgeInsets.zero,constrained:false,panEnabled:true,scaleEnabled:true,clipBehavior:Clip.hardEdge,
+     child:SizedBox(width:childW,height:childH,child:Image.file(widget.source,width:childW,height:childH,fit:BoxFit.fill,filterQuality:FilterQuality.high)),
+    )))));
+   }),
+   const SizedBox(height:10),
+   const Text('ছবিটি টেনে অবস্থান ঠিক করুন, দুই আঙুলে Zoom করুন।',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),
+   const SizedBox(height:16),
+   Row(children:[
+    Expanded(child:OutlinedButton(onPressed:_saving?null:()=>Navigator.pop(context),child:const Text('বাতিল'))),
+    const SizedBox(width:10),
+    Expanded(child:FilledButton(onPressed:_saving?_save:null,child:_saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('ছবি ব্যবহার করুন'))),
+   ]),
+  ])),
+ );
+}
+
 class ProfilePage extends StatefulWidget{final String pid;const ProfilePage({super.key,required this.pid});@override State<ProfilePage>createState()=>_ProfilePageState();}
 class _ProfilePageState extends State<ProfilePage>{
  Map<String,dynamic> data={};final first=TextEditingController(),last=TextEditingController(),password=TextEditingController();String?display;File?avatar;bool loading=true,saving=false,hide=true;List<String>options=[];
  @override void initState(){super.initState();load();}
  Future<void>load()async{try{final r=await Api.call('/api/portals/${widget.pid}/profile');data=Map<String,dynamic>.from(r['profile']??{});first.text=(data['first_name']??'').toString();last.text=(data['last_name']??'').toString();options=(data['display_name_options'] as List? ?? const []).map((x)=>x.toString()).toSet().toList();display=(data['display_name']??(options.isNotEmpty?options.first:'')).toString();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>loading=false);}
- Future<void>pickAvatar()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null&&mounted)setState(()=>avatar=File(x.path));}
+ Future<void>pickAvatar()async{
+  try{
+   final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:100);
+   if(x==null||!mounted)return;
+   final cropped=await showDialog<File>(context:context,barrierDismissible:false,builder:(_)=>AvatarCropDialog(source:File(x.path)));
+   if(cropped!=null&&await cropped.exists()&&mounted)setState(()=>avatar=cropped);
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));}
+ }
  Future<void>save()async{if(display==null||display!.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Display name নির্বাচন করুন।')));return;}if(password.text.isNotEmpty&&password.text.length<8){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।')));return;}setState(()=>saving=true);try{int avatarId=0;if(avatar!=null){final up=await Api.upload('/api/portals/${widget.pid}/profile/avatar',{},avatar!);avatarId=int.tryParse((up['avatar_id']??0).toString())??0;}await Api.call('/api/portals/${widget.pid}/profile',method:'PUT',body:{'first_name':first.text.trim(),'last_name':last.text.trim(),'display_name':display,'new_password':password.text,'avatar_id':avatarId});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('প্রোফাইল আপডেট হয়েছে।')));Navigator.pop(context);}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>saving=false);}}
  @override void dispose(){first.dispose();last.dispose();password.dispose();super.dispose();}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('প্রোফাইল')),body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(20),children:[
