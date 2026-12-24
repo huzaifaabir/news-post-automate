@@ -52,18 +52,17 @@ class Api{
 
 String constrainEditorImages(String html) {
   return html.replaceAllMapped(
-    RegExp(r'<img\\b([^>]*)>', caseSensitive: false),
+    RegExp(r'<img\b([^>]*)>', caseSensitive: false),
     (match) {
       var attributes = match.group(1) ?? '';
       attributes = attributes.replaceAll(
-        RegExp(r'\\sstyle\\s*=\\s*("[^"]*"|\\x27[^\\x27]*\\x27)', caseSensitive: false),
+        RegExp(r'\sstyle\s*=\s*"[^"]*"', caseSensitive: false),
         '',
       );
       return '<img$attributes style="max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:8px;" />';
     },
   );
 }
-
 String richBodyToHtml(String source) {
   final lines = source.replaceAll('\r\n', '\n').split('\n');
   final output = <String>[];
@@ -228,9 +227,6 @@ class _WorkspaceState extends State<Workspace>{
     Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800))),TextButton.icon(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,size:20),label:const Text('ছবি যোগ করুন'))]),
     const Padding(padding:EdgeInsets.only(bottom:8),child:Text('এখানে সংবাদ লিখুন। ছবি যোগ করলে লেখার মধ্যেই সীমিত আকারে বসবে।',style:TextStyle(color:muted,fontSize:12))),
     Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(toolbarType:ToolbarType.nativeFlat,defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
-    Row(mainAxisAlignment:MainAxisAlignment.end,children:[
-     const Text('ছবি যোগ হলে এটি সর্বোচ্চ ২২০ পিক্সেল উঁচু থাকবে।',style:TextStyle(color:muted,fontSize:11)),
-    ])
    ]);
    Widget content;
    if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
