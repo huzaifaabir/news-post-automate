@@ -77,7 +77,10 @@ app.post('/api/portals/:id/profile/avatar',requireDevice,getPortal,upload.single
  const r=await fetch(new URL('/wp-json/npa/v1/media',session.site),{method:'POST',headers:session.headers,body:fd,signal:AbortSignal.timeout(40000)});
  const media=await r.json().catch(()=>({}));
  if(!r.ok||!media.id)throw Error(media.message||'Profile image could not be uploaded to WordPress Media Library.');
- const update=await fetch(new URL('/wp-json/npa/v1/profile',session.site),{method:'PUT',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify({avatar_id:Number(media.id)}),signal:AbortSignal.timeout(25000)});
+ const currentResponse=await fetch(new URL('/wp-json/npa/v1/profile',session.site),{headers:session.headers,signal:AbortSignal.timeout(20000)});
+ const current=await currentResponse.json().catch(()=>({}));
+ if(!currentResponse.ok)throw Error(current.message||'WordPress profile পাওয়া যায়নি।');
+ const update=await fetch(new URL('/wp-json/npa/v1/profile',session.site),{method:'PUT',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify({first_name:current.first_name||'',last_name:current.last_name||'',display_name:current.display_name||'',avatar_id:Number(media.id)}),signal:AbortSignal.timeout(25000)});
  const profile=await update.json().catch(()=>({}));
  if(!update.ok)throw Error(profile.message||'ছবি আপলোড হয়েছে, কিন্তু প্রোফাইলে সেট করা যায়নি।');
  res.json({avatar_id:Number(media.id),url:profile.avatar_url||media.url||''});
