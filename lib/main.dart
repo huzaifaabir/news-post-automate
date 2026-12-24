@@ -50,6 +50,20 @@ class Api{
  }
 }
 
+String constrainEditorImages(String html) {
+  return html.replaceAllMapped(
+    RegExp(r'<img\\b([^>]*)>', caseSensitive: false),
+    (match) {
+      var attributes = match.group(1) ?? '';
+      attributes = attributes.replaceAll(
+        RegExp(r'\\sstyle\\s*=\\s*("[^"]*"|\\x27[^\\x27]*\\x27)', caseSensitive: false),
+        '',
+      );
+      return '<img$attributes style="max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:8px;" />';
+    },
+  );
+}
+
 String richBodyToHtml(String source) {
   final lines = source.replaceAll('\r\n', '\n').split('\n');
   final output = <String>[];
@@ -57,7 +71,7 @@ String richBodyToHtml(String source) {
   String esc(String value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   String inline(String value) {
     var v = esc(value);
-    v = v.replaceAllMapped(RegExp(r'\[\[NPA_IMAGE:(https?://[^\]]+)\]\]'), (m) => '<img src="${m[1]}" alt="" style="max-width:100%;height:auto;" />');
+    v = v.replaceAllMapped(RegExp(r'\[\[NPA_IMAGE:(https?://[^\]]+)\]\]'), (m) => '<img src="${m[1]}" alt="" style="max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;display:block;margin:10px auto;border-radius:8px;" />');
     v = v.replaceAllMapped(RegExp(r'\*\*(.+?)\*\*'), (m) => '<strong>${m[1]}</strong>');
     v = v.replaceAllMapped(RegExp(r'(?<!\*)\*([^*\n]+)\*(?!\*)'), (m) => '<em>${m[1]}</em>');
     return v;
@@ -192,7 +206,8 @@ class _WorkspaceState extends State<Workspace>{
    final url = (uploaded['url'] ?? '').toString();
    if (!url.startsWith('http')) throw Exception('ছবির URL পাওয়া যায়নি।');
    if(!editorReady)throw Exception('Editor এখনো প্রস্তুত হয়নি। একটু পরে আবার চেষ্টা করুন।');
-   body.insertNetworkImage(url);
+   final safeUrl=url.replaceAll('"','%22');
+   body.insertHtml('<p style="text-align:center;margin:10px 0;"><img src="$safeUrl" alt="" style="display:inline-block;max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:8px;" /></p><p><br></p>');
    _composerRefresh?.call();
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সংবাদের ভেতরে ছবি যোগ হয়েছে।')));
   } catch (e) {
@@ -210,29 +225,26 @@ class _WorkspaceState extends State<Workspace>{
    Future<void> closeDraft()async{String html='';try{if(editorReady)html=await body.getText();}catch(_){}final plain=html.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim();if(headline.text.trim().isNotEmpty||subtitle.text.trim().isNotEmpty||plain.isNotEmpty){await store.write(key:draftKey,value:jsonEncode({'headline':headline.text,'subtitle':subtitle.text,'content':html,'categoryId':categoryId,'imageCaption':imageCaption.text,'imagePath':image?.path??imagePath,'savedAt':DateTime.now().toIso8601String()}));if(image!=null)await store.write(key:imageStoreKey,value:image!.path);saved=true;}if(d.mounted)Navigator.pop(d);}
    final author=(profile['display_name']??profile['name']??profile['user_login']??'').toString();final matches=categories.where((x)=>x['id'].toString()==(categoryId??'')).toList();final cat=matches.isEmpty?'':(matches.first['name']??'').toString();
    Widget editor()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontWeight:FontWeight.w700))),IconButton(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,color:accent))]),
-    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(toolbarType:ToolbarType.nativeGrid,defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(html);}))),
+    Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800))),TextButton.icon(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,size:20),label:const Text('ছবি যোগ করুন'))]),
+    const Padding(padding:EdgeInsets.only(bottom:8),child:Text('এখানে সংবাদ লিখুন। ছবি যোগ করলে লেখার মধ্যেই সীমিত আকারে বসবে।',style:TextStyle(color:muted,fontSize:12))),
+    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(toolbarType:ToolbarType.nativeFlat,defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
     Row(mainAxisAlignment:MainAxisAlignment.end,children:[
-     const Text('ছবি সিলেক্ট করে কোণা টেনে সাইজ বদলান',style:TextStyle(color:muted,fontSize:10)),
-     const SizedBox(width:8),
-     IconButton(tooltip:'ছবি বামে',visualDensity:VisualDensity.compact,onPressed:()=>body.execCommand('justifyLeft'),icon:const Icon(Icons.format_align_left,size:19)),
-     IconButton(tooltip:'ছবি মাঝখানে',visualDensity:VisualDensity.compact,onPressed:()=>body.execCommand('justifyCenter'),icon:const Icon(Icons.format_align_center,size:19)),
-     IconButton(tooltip:'ছবি ডানে',visualDensity:VisualDensity.compact,onPressed:()=>body.execCommand('justifyRight'),icon:const Icon(Icons.format_align_right,size:19)),
+     const Text('ছবি যোগ হলে এটি সর্বোচ্চ ২২০ পিক্সেল উঁচু থাকবে।',style:TextStyle(color:muted,fontSize:11)),
     ])
    ]);
    Widget content;
    if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *',hintText:'সংবাদের শিরোনাম লিখুন')),
+    TextFormField(controller:headline,decoration:const InputDecoration(labelText:'শিরোনাম *',hintText:'সংবাদের শিরোনাম লিখুন')),
     const SizedBox(height:14),
-    TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Subheadline (Optional)',hintText:'উপশিরোনাম লিখুন')),
+    TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'উপশিরোনাম (ঐচ্ছিক)',hintText:'উপশিরোনাম লিখুন')),
     const SizedBox(height:16),
     editor()
    ]);}
    else if(step==1){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v)=>refreshDialog(()=>categoryId=v)),
+    DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'বিভাগ *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v)=>refreshDialog(()=>categoryId=v)),
     const SizedBox(height:14),const Text('প্রধান ছবি',style:TextStyle(fontWeight:FontWeight.w700)),const SizedBox(height:8),
     GestureDetector(onTap:canUpload?pick:null,child:CustomPaint(painter:DashedUploadBorder(),child:Container(width:double.infinity,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFFFFBFB),borderRadius:BorderRadius.circular(12)),child:image!=null?Column(children:[ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.file(image!,width:double.infinity,height:150,fit:BoxFit.cover)),TextButton.icon(onPressed:pick,icon:const Icon(Icons.refresh),label:const Text('ছবি পরিবর্তন'))]):const Column(children:[Icon(Icons.cloud_upload_rounded,color:accent,size:34),SizedBox(height:8),Text('ছবি নির্বাচন করতে ট্যাপ করুন')])))),
-    TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)'))
+    TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'ছবির ক্যাপশন (ঐচ্ছিক)'))
    ]);}
    else{content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('নিউজ প্রিভিউ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:12),
