@@ -15,7 +15,7 @@ import 'package:html_editor_enhanced/html_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-final localNotifications=FlutterLocalNotificationsPlugin();
+// Push setup registers the current device token with the backend after portal restore.\nfinal localNotifications=FlutterLocalNotificationsPlugin();
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
  await Firebase.initializeApp();
