@@ -63,9 +63,9 @@ jobs:
 
       - name: Apply AGP 9 compatibility workaround for html_editor_enhanced
         run: |
-          mkdir -p android
-          touch android/gradle.properties
-          if ! grep -q '^android.r8.proguardAndroidTxt.disallowed=false
+          echo 'android.r8.proguardAndroidTxt.disallowed=false' >> android/gradle.properties
+
+      - name: Configure release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
