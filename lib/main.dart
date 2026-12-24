@@ -213,6 +213,7 @@ class _WorkspaceState extends State<Workspace>{
     Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:List.generate(3,(i)=>Expanded(child:Container(height:4,margin:EdgeInsets.only(right:i==2?0:6),decoration:BoxDecoration(color:i<=step?accent:const Color(0xFFE5E5E8),borderRadius:BorderRadius.circular(4))))))),
     Padding(padding:const EdgeInsets.fromLTRB(16,10,16,4),child:Align(alignment:Alignment.centerLeft,child:Text(['ধাপ ১ / ৩ · শিরোনাম','ধাপ ২ / ৩ · বিভাগ ও সংবাদ','ধাপ ৩ / ৩ · প্রিভিউ'][step],style:const TextStyle(color:muted,fontSize:12)))),
     Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(16),child:content)),
+    if(sending)const Padding(padding:EdgeInsets.fromLTRB(16,4,16,0),child:Row(children:[SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)),SizedBox(width:10),Expanded(child:Text('নিউজ পাঠানো হচ্ছে… অনুগ্রহ করে অপেক্ষা করুন',style:TextStyle(color:accent,fontSize:12,fontWeight:FontWeight.w600)))])),
     Padding(padding:const EdgeInsets.fromLTRB(16,8,16,16),child:Row(children:[
      if(step>0)Expanded(child:OutlinedButton(onPressed:sending?null:()=>refreshDialog(()=>step--),child:const Text('পূর্ববর্তী')))else const Spacer(),const SizedBox(width:8),
      Expanded(child:FilledButton(onPressed:sending?null:()async{
@@ -376,7 +377,7 @@ Future<void>submit()async{
   headline.clear();subtitle.clear();body.setText('');imageCaption.clear();
   await store.delete(key:imageStoreKey);
   await store.delete(key:'news_draft_$pid');
-  setState(()=>{image=null,imagePath=null});
+  setState((){image=null;imagePath=null;});
   if(Navigator.of(context).canPop())Navigator.of(context).pop();
   await refresh();
   if(mounted)await showResultDialog(title:title,published:status=='publish',url:p['url']?.toString());
