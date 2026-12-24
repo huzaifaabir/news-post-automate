@@ -215,12 +215,18 @@ class _WorkspaceState extends State<Workspace>{
     const Padding(padding:EdgeInsets.only(top:6),child:Text('লেখা সিলেক্ট করে Bold, Italic, Quotation ও Alignment দিন। ছবি যোগ করে ছবিটি ট্যাপ করলে Resize/Align করতে পারবেন।',style:TextStyle(color:muted,fontSize:11)))
    ]);
    Widget content;
-   if(step==0){content=Column(children:[TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *',hintText:'সংবাদের শিরোনাম লিখুন')),const SizedBox(height:14),TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Subheadline (Optional)',hintText:'উপশিরোনাম লিখুন'))]);}
+   if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *',hintText:'সংবাদের শিরোনাম লিখুন')),
+    const SizedBox(height:14),
+    TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Subheadline (Optional)',hintText:'উপশিরোনাম লিখুন')),
+    const SizedBox(height:16),
+    editor()
+   ]);}
    else if(step==1){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v)=>refreshDialog(()=>categoryId=v)),
     const SizedBox(height:14),const Text('প্রধান ছবি',style:TextStyle(fontWeight:FontWeight.w700)),const SizedBox(height:8),
     GestureDetector(onTap:canUpload?pick:null,child:CustomPaint(painter:DashedUploadBorder(),child:Container(width:double.infinity,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFFFFBFB),borderRadius:BorderRadius.circular(12)),child:image!=null?Column(children:[ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.file(image!,width:double.infinity,height:150,fit:BoxFit.cover)),TextButton.icon(onPressed:pick,icon:const Icon(Icons.refresh),label:const Text('ছবি পরিবর্তন'))]):const Column(children:[Icon(Icons.cloud_upload_rounded,color:accent,size:34),SizedBox(height:8),Text('ছবি নির্বাচন করতে ট্যাপ করুন')])))),
-    TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)')),const SizedBox(height:14),editor()
+    TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'Image Caption (ঐচ্ছিক)'))
    ]);}
    else{content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('নিউজ প্রিভিউ',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:12),
