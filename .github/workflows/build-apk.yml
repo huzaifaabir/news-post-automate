@@ -114,8 +114,8 @@ jobs:
               raise SystemExit("flutter_keyboard_visibility Android Gradle file not found in pub cache")
           for path in files:
               source = path.read_text()
-              updated = re.sub(r"(compileSdkVersion\\s+)(?:\\d+|flutter\\.compileSdkVersion)", r"\\g<1>36", source)
-              updated = re.sub(r"(compileSdk\\s*=\\s*)(?:\\d+|flutter\\.compileSdkVersion)", r"\\g<1>36", updated)
+              updated = re.sub(r"(compileSdkVersion\s+)(?:\d+|flutter\.compileSdkVersion)", r"\g<1>36", source)
+              updated = re.sub(r"(compileSdk\s*=\s*)(?:\d+|flutter\.compileSdkVersion)", r"\g<1>36", updated)
               if updated == source:
                   raise SystemExit(f"Could not update compileSdk in {path}")
               path.write_text(updated)
