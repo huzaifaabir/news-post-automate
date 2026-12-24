@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
+import 'package:html_editor_enhanced/html_editor.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -161,26 +162,15 @@ class _HomeState extends State<Home>{
 }
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;final Map<String,dynamic>? initialData;const Workspace({super.key,required this.portal,this.initialData});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
- final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),body=TextEditingController(),imageCaption=TextEditingController();
+ final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
+ final body=HtmlEditorController();
+ bool editorReady=false;
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
  @override void initState(){super.initState();restoreSelectedImage();if(widget.initialData!=null){final d=widget.initialData!;categories=d['categories']??[];posts=d['posts']??[];counts=Map<String,dynamic>.from(d['counts']??{});canPublish=d['canPublish']==true;canUpload=d['canUpload']==true;canDelete=d['canDelete']==true;loading=false;}else{refresh();}loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
- void formatBody(String kind) {
-  final selection = body.selection;
-  if (!selection.isValid || selection.isCollapsed) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('আগে যে লেখাটি সাজাতে চান সেটি সিলেক্ট করুন।')));
-    return;
-  }
-  final text = body.text;
-  final start = selection.start;
-  final end = selection.end;
-  final selected = text.substring(start, end);
-  final replacement = kind == 'bold' ? '**' + selected + '**' : kind == 'italic' ? '*' + selected + '*' : selected.split('\n').map((line) => '> ' + line).join('\n');
-  body.value = TextEditingValue(text: text.replaceRange(start, end, replacement), selection: TextSelection.collapsed(offset: start + replacement.length));
- }
  Future<void> insertInlineImage() async {
   try {
    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90);
@@ -190,9 +180,8 @@ class _WorkspaceState extends State<Workspace>{
    final uploaded = await Api.upload('/api/portals/${pid}/posts/inline-image', {'caption': 'সংবাদের ভেতরের ছবি'}, file);
    final url = (uploaded['url'] ?? '').toString();
    if (!url.startsWith('http')) throw Exception('ছবির URL পাওয়া যায়নি।');
-   final at = body.selection.isValid ? body.selection.start : body.text.length;
-   final token = '\n[[NPA_IMAGE:' + url + ']]\n';
-   body.value = TextEditingValue(text: body.text.replaceRange(at, at, token), selection: TextSelection.collapsed(offset: at + token.length));
+   if(!editorReady)throw Exception('Editor এখনো প্রস্তুত হয়নি। একটু পরে আবার চেষ্টা করুন।');
+   body.insertNetworkImage(url);
    _composerRefresh?.call();
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সংবাদের ভেতরে ছবি যোগ হয়েছে।')));
   } catch (e) {
@@ -209,20 +198,28 @@ class _WorkspaceState extends State<Workspace>{
      const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
      TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
      TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
+     Row(children:[
+      const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontWeight:FontWeight.w700))),
+      IconButton(tooltip:'সংবাদের ভেতরে ছবি Upload করুন',onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,color:accent)),
+     ]),
      Container(
-      width:double.infinity,
-      padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),
-      decoration:BoxDecoration(color:const Color(0xFFF1F6F6),border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10)),
-      child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-       IconButton(tooltip:'Bold',onPressed:()=>formatBody('bold'),icon:const Icon(Icons.format_bold)),
-       IconButton(tooltip:'Italic',onPressed:()=>formatBody('italic'),icon:const Icon(Icons.format_italic)),
-       IconButton(tooltip:'Quotation',onPressed:()=>formatBody('quote'),icon:const Icon(Icons.format_quote)),
-       const SizedBox(width:4),Container(width:1,height:25,color:const Color(0xFFCAD8D8)),
-       IconButton(tooltip:'সংবাদের ভেতরে ছবি যোগ করুন',onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.image_outlined)),
-       const Padding(padding:EdgeInsets.only(left:4),child:Text('লেখা সিলেক্ট করে Bold / Italic / Quote দিন',style:TextStyle(fontSize:11,color:muted)))
-      ]))),
-     const SizedBox(height:8),
-     TextFormField(controller:body,minLines:6,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
+      decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),
+      clipBehavior:Clip.antiAlias,
+      child:HtmlEditor(
+       controller:body,
+       htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),
+       htmlToolbarOptions:const HtmlToolbarOptions(
+        toolbarType:ToolbarType.nativeGrid,
+        defaultToolbarButtons:[
+         StyleButtons(),FontSettingButtons(),FontButtons(),ColorButtons(),ListButtons(),ParagraphButtons(),OtherButtons()
+        ],
+       ),
+       otherOptions:const OtherOptions(height:360),
+       callbacks:Callbacks(onInit:(){editorReady=true;}),
+      ),
+     ),
+     const Padding(padding:EdgeInsets.only(top:6),child:Text('লেখা সিলেক্ট করে Bold, Italic, Quotation ও Alignment দিন। ছবি যোগ করে ছবিটি ট্যাপ করলে Resize/Align করতে পারবেন।',style:TextStyle(color:muted,fontSize:11))),
+     const SizedBox(height:12),
      DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),validator:(v)=>v==null?'Category নির্বাচন করুন':null,onChanged:(v)=>setDialogState(()=>categoryId=v)),const SizedBox(height:14),
      const Text('থাম্বনেইল ছবি',style:TextStyle(fontWeight:FontWeight.w700,fontSize:14)),const SizedBox(height:8),
      GestureDetector(onTap:canUpload?pick:null,child:CustomPaint(painter:DashedUploadBorder(),child:Container(width:double.infinity,padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFFFFFBFB),borderRadius:BorderRadius.circular(12)),child:image!=null?Column(children:[ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.file(image!,width:double.infinity,height:155,fit:BoxFit.cover)),const SizedBox(height:10),Row(children:[const Expanded(child:Text('ছবি নির্বাচন করা হয়েছে',style:TextStyle(fontWeight:FontWeight.w600,color:accent))),TextButton.icon(onPressed:canUpload?pick:null,icon:const Icon(Icons.refresh,size:17),label:const Text('পরিবর্তন')),TextButton.icon(onPressed:()async{await store.delete(key:imageStoreKey);if(mounted){setState((){image=null;imagePath=null;});setDialogState((){});}},icon:const Icon(Icons.delete_outline,size:17),label:const Text('মুছুন'))])]):Column(children:[Container(width:48,height:48,decoration:BoxDecoration(color:const Color(0xFFFFE9EC),borderRadius:BorderRadius.circular(14)),child:const Icon(Icons.cloud_upload_rounded,color:Color(0xFFC8102E),size:29)),const SizedBox(height:10),const Text('ছবি নির্বাচন করতে এখানে ট্যাপ করুন',textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:4),const Text('JPG, PNG, WEBP, GIF • সর্বোচ্চ ৫ MB',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12)),const SizedBox(height:4),const Text('ছবি নির্বাচন করে পছন্দমতো Crop করতে পারবেন',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:11))])))),
@@ -267,7 +264,7 @@ Future<void> setupPushNotifications() async {
    }
   }catch(e){debugPrint('Image recovery failed: $e');}
  }
-@override void dispose(){headline.dispose();subtitle.dispose();body.dispose();imageCaption.dispose();searchController.dispose();super.dispose();}
+@override void dispose(){headline.dispose();subtitle.dispose();imageCaption.dispose();searchController.dispose();super.dispose();}
  Future<void>logout()async{
   try{await Api.call('/api/portals/$pid/device-token',method:'DELETE');}catch(_){}
   await store.delete(key:'active_portal');
@@ -344,15 +341,17 @@ Future<void> setupPushNotifications() async {
 }
 Future<void>submit()async{
  if(!form.currentState!.validate())return;
+ final editorHtml=await body.getText();
+ if(editorHtml.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}
  final selected=image??(imagePath==null?null:File(imagePath!));
  if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}
  if(selected!=null&&!canUpload){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া Post করতে পারবেন।')));return;}
  setState(()=>sending=true);_composerRefresh?.call();
  try{
   final title=headline.text.trim();
-  final fields={'title':title,'subtitle':subtitle.text.trim(),'content':body.text.trim(),'categoryId':(categoryId??0).toString(),'imageCaption':imageCaption.text.trim()};
+  final fields={'title':title,'subtitle':subtitle.text.trim(),'content':editorHtml,'categoryId':(categoryId??0).toString(),'imageCaption':imageCaption.text.trim()};
   final r=selected!=null?await Api.upload('/api/portals/$pid/posts',fields,selected):await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);
-  headline.clear();subtitle.clear();body.clear();imageCaption.clear();await store.delete(key:imageStoreKey);setState((){image=null;imagePath=null;});
+  headline.clear();subtitle.clear();body.setText('');imageCaption.clear();await store.delete(key:imageStoreKey);setState((){image=null;imagePath=null;});
   if(mounted&&Navigator.of(context).canPop())Navigator.of(context).pop();
   await refresh();
   if(mounted){final p=Map<String,dynamic>.from(r['post']??{});await showResultDialog(title:title,published:p['status']=='publish',url:p['url']?.toString());}
