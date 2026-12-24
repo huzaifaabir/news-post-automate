@@ -105,7 +105,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
  late final AnimationController controller;
  @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:1500))..repeat(reverse:true);}
  @override void dispose(){controller.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>Scaffold(body:Container(width:double.infinity,height:double.infinity,decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright])),child:Center(child:AnimatedBuilder(animation:controller,builder:(context,child){final t=Curves.easeInOut.transform(controller.value);return Opacity(opacity:.78+.22*t,child:Transform.scale(scale:.94+.06*t,child:child));},child:Container(width:118,height:118,padding:const EdgeInsets.all(17),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(30),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.13),blurRadius:28,offset:const Offset(0,12))]),child:Image.asset('assets/logo white.png',fit:BoxFit.contain))))));
+ @override Widget build(BuildContext context)=>Scaffold(body:Container(width:double.infinity,height:double.infinity,decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright])),child:Center(child:AnimatedBuilder(animation:controller,builder:(context,child){final t=Curves.easeInOut.transform(controller.value);return Opacity(opacity:.78+.22*t,child:Transform.scale(scale:.94+.06*t,child:child));},child:Container(width:118,height:118,padding:const EdgeInsets.all(17),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(30),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.13),blurRadius:28,offset:const Offset(0,12))]),child:Image.asset('assets/odhikar.png',fit:BoxFit.contain))))));
 }
 class Home extends StatefulWidget{const Home({super.key});@override State<Home>createState()=>_HomeState();}
 class _HomeState extends State<Home>{
@@ -125,7 +125,14 @@ class _HomeState extends State<Home>{
    if(!mounted)return;
    final portal=Map<String,dynamic>.from(raw);
    await store.write(key:'active_portal',value:jsonEncode(portal));
-   await Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>Workspace(portal:portal)));
+   if(remember){
+    await store.write(key:'saved_login_email',value:e);
+    await store.write(key:'saved_login_password',value:p);
+  }else{
+    await store.delete(key:'saved_login_email');
+    await store.delete(key:'saved_login_password');
+  }
+  await Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>Workspace(portal:portal)));
   }catch(e){if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ','').replaceAll('WordPress Connector login failed (HTTP 401):','ইমেইল অথবা পাসওয়ার্ড সঠিক নয়:'));}
   finally{if(mounted)setState(()=>busy=false);}
  }
@@ -142,7 +149,7 @@ class _HomeState extends State<Home>{
   const SizedBox(height:18),
   const Text('পাসওয়ার্ড',style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:8),
   TextField(controller:password,obscureText:hide,decoration:InputDecoration(hintText:'ওয়েবসাইটের পাসওয়ার্ড',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),
-  CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,controlAffinity:ListTileControlAffinity.leading,value:remember,onChanged:busy?null:(v)=>setState(()=>remember=v??false),title:const Text('এই ডিভাইসে ইমেইল ও পাসওয়ার্ড সংরক্ষণ করুন',style:TextStyle(fontSize:13,color:muted))),
+  CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,controlAffinity:ListTileControlAffinity.leading,value:remember,onChanged:busy?null:(v)async{final keep=v??false;setState(()=>remember=keep);if(!keep){await store.delete(key:'saved_login_email');await store.delete(key:'saved_login_password');}},title:const Text('এই ডিভাইসে ইমেইল ও পাসওয়ার্ড সংরক্ষণ করুন',style:TextStyle(fontSize:13,color:muted))),
   if(error!=null)Padding(padding:const EdgeInsets.only(top:8),child:Text(error!,style:const TextStyle(color:Colors.red,fontSize:13))),
   const SizedBox(height:24),
   SizedBox(height:52,child:FilledButton(onPressed:busy?null:login,child:busy?const SizedBox(width:22,height:22,child:CircularProgressIndicator(color:Colors.white,strokeWidth:2)):const Text('লগইন করুন',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)))),
@@ -200,6 +207,19 @@ class _WorkspaceState extends State<Workspace>{
      const SizedBox(height:8),Text(canPublish?'এই অ্যাকাউন্টের পোস্ট Publish হবে।':'এই অ্যাকাউন্টের পোস্ট Pending Review হবে।',style:const TextStyle(color:muted)),const SizedBox(height:14),
      TextFormField(controller:headline,decoration:const InputDecoration(labelText:'Headline *'),validator:(v)=>v==null||v.trim().isEmpty?'Headline লিখুন':null),const SizedBox(height:12),
      TextFormField(controller:subtitle,decoration:const InputDecoration(labelText:'Sub-headline (Optional)')),const SizedBox(height:12),
+     Container(
+      width:double.infinity,
+      padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),
+      decoration:BoxDecoration(color:const Color(0xFFF1F6F6),border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10)),
+      child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+       IconButton(tooltip:'Bold',onPressed:()=>formatBody('bold'),icon:const Icon(Icons.format_bold)),
+       IconButton(tooltip:'Italic',onPressed:()=>formatBody('italic'),icon:const Icon(Icons.format_italic)),
+       IconButton(tooltip:'Quotation',onPressed:()=>formatBody('quote'),icon:const Icon(Icons.format_quote)),
+       const SizedBox(width:4),Container(width:1,height:25,color:const Color(0xFFCAD8D8)),
+       IconButton(tooltip:'সংবাদের ভেতরে ছবি যোগ করুন',onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.image_outlined)),
+       const Padding(padding:EdgeInsets.only(left:4),child:Text('লেখা সিলেক্ট করে Bold / Italic / Quote দিন',style:TextStyle(fontSize:11,color:muted)))
+      ]))),
+     const SizedBox(height:8),
      TextFormField(controller:body,minLines:6,maxLines:12,decoration:const InputDecoration(labelText:'বিস্তারিত সংবাদ *',alignLabelWithHint:true),validator:(v)=>v==null||v.trim().isEmpty?'বিস্তারিত সংবাদ লিখুন':null),const SizedBox(height:12),
      DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'Category *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),validator:(v)=>v==null?'Category নির্বাচন করুন':null,onChanged:(v)=>setDialogState(()=>categoryId=v)),const SizedBox(height:14),
      const Text('থাম্বনেইল ছবি',style:TextStyle(fontWeight:FontWeight.w700,fontSize:14)),const SizedBox(height:8),
