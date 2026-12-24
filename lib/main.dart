@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -13,7 +14,10 @@ import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await Firebase.initializeApp(); runApp(const App()); }
+final localNotifications=FlutterLocalNotificationsPlugin();
+Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await Firebase.initializeApp(); const android=AndroidInitializationSettings('@mipmap/ic_launcher'); await localNotifications.initialize(const InitializationSettings(android:android)); FirebaseMessaging.onBackgroundMessage(odhikarFirebaseBackgroundHandler); runApp(const App()); }
+@pragma('vm:entry-point')
+Future<void> odhikarFirebaseBackgroundHandler(RemoteMessage message) async { await Firebase.initializeApp(); }
 const api='https://news-post-automate-api.onrender.com';
 const bg=Colors.white,panel=Colors.white,accent=Color(0xFF0C373D),bright=Color(0xFF00CBE7),muted=Color(0xFF667477);
 const store=FlutterSecureStorage();
@@ -105,15 +109,19 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
  late final AnimationController controller;
  @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:1500))..repeat(reverse:true);}
  @override void dispose(){controller.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>Scaffold(body:Container(width:double.infinity,height:double.infinity,decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright])),child:Center(child:AnimatedBuilder(animation:controller,builder:(context,child){final t=Curves.easeInOut.transform(controller.value);return Opacity(opacity:.78+.22*t,child:Transform.scale(scale:.94+.06*t,child:child));},child:Container(width:118,height:118,padding:const EdgeInsets.all(17),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(30),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.13),blurRadius:28,offset:const Offset(0,12))]),child:Image.asset('assets/odhikar.png',fit:BoxFit.contain))))));
+ @override Widget build(BuildContext context)=>Scaffold(body:Container(width:double.infinity,height:double.infinity,decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright])),child:Center(child:AnimatedBuilder(animation:controller,builder:(context,child){final t=Curves.easeInOut.transform(controller.value);return Opacity(opacity:.78+.22*t,child:Transform.scale(scale:.94+.06*t,child:child));},child:SizedBox(width:150,height:150,child:Image.asset('assets/odhikar.png',fit:BoxFit.contain))))));
 }
 class Home extends StatefulWidget{const Home({super.key});@override State<Home>createState()=>_HomeState();}
 class _HomeState extends State<Home>{
  final email=TextEditingController(),password=TextEditingController();
- bool hide=true,busy=false,remember=false;String?error;
+ final emailFocus=FocusNode();
+ List<Map<String,String>> savedAccounts=[];
+ bool hide=true,busy=false,remember=true;String?error;
  @override void initState(){super.initState();restoreLogin();}
- Future<void>restoreLogin()async{try{final values=await Future.wait([store.read(key:'saved_login_email'),store.read(key:'saved_login_password')]);if(values[0]!=null&&values[1]!=null&&mounted){email.text=values[0]!;password.text=values[1]!;setState(()=>remember=true);}}catch(e){debugPrint('Saved login restore failed: $e');}}
- @override void dispose(){email.dispose();password.dispose();super.dispose();}
+ Future<void>restoreLogin()async{try{final raw=await store.read(key:'saved_login_accounts');if(raw!=null){final decoded=jsonDecode(raw);if(decoded is List){savedAccounts=decoded.whereType<Map>().map((x)=>Map<String,String>.from(x.map((k,v)=>MapEntry(k.toString(),v.toString())))).where((x)=>(x['email']??'').isNotEmpty&&(x['password']??'').isNotEmpty).toList();}}final old=await Future.wait([store.read(key:'saved_login_email'),store.read(key:'saved_login_password')]);if(old[0]!=null&&old[1]!=null&&!savedAccounts.any((x)=>x['email']==old[0])){savedAccounts.add({'email':old[0]!,'password':old[1]!});await store.write(key:'saved_login_accounts',value:jsonEncode(savedAccounts));}await store.delete(key:'saved_login_email');await store.delete(key:'saved_login_password');if(mounted)setState((){});}catch(e){debugPrint('Saved account restore failed: $e');}}
+ void selectSavedAccount(String value){final item=savedAccounts.firstWhere((x)=>x['email']==value,orElse:()=>{});email.text=value;password.text=item['password']??'';setState(()=>remember=true);}
+ Future<void>saveAccount(String e,String p)async{savedAccounts.removeWhere((x)=>x['email']?.toLowerCase()==e.toLowerCase());savedAccounts.insert(0,{'email':e,'password':p});if(savedAccounts.length>10)savedAccounts=savedAccounts.take(10).toList();await store.write(key:'saved_login_accounts',value:jsonEncode(savedAccounts));}
+ @override void dispose(){email.dispose();password.dispose();emailFocus.dispose();super.dispose();}
  Future<void>login()async{
   final e=email.text.trim(),p=password.text;
   if(e.isEmpty||!e.contains('@')){setState(()=>error='সঠিক ইমেইল ঠিকানা লিখুন।');return;}
@@ -125,13 +133,7 @@ class _HomeState extends State<Home>{
    if(!mounted)return;
    final portal=Map<String,dynamic>.from(raw);
    await store.write(key:'active_portal',value:jsonEncode(portal));
-   if(remember){
-    await store.write(key:'saved_login_email',value:e);
-    await store.write(key:'saved_login_password',value:p);
-  }else{
-    await store.delete(key:'saved_login_email');
-    await store.delete(key:'saved_login_password');
-  }
+   if(remember){await saveAccount(e,p);}
   await Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>Workspace(portal:portal)));
   }catch(e){if(mounted)setState(()=>error=e.toString().replaceFirst('Exception: ','').replaceAll('WordPress Connector login failed (HTTP 401):','ইমেইল অথবা পাসওয়ার্ড সঠিক নয়:'));}
   finally{if(mounted)setState(()=>busy=false);}
@@ -145,11 +147,11 @@ class _HomeState extends State<Home>{
   const Text('নিউজ পাঠাতে আপনার ওয়েবসাইট অ্যাকাউন্ট দিয়ে লগইন করুন',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:14)),
   const SizedBox(height:34),
   const Text('ইমেইল',style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:8),
-  TextField(controller:email,keyboardType:TextInputType.emailAddress,autocorrect:false,decoration:const InputDecoration(hintText:'আপনার ওয়েবসাইটের ইমেইল')),
+  Autocomplete<String>(optionsBuilder:(value){final q=value.text.trim().toLowerCase();if(q.isEmpty)return const Iterable<String>.empty();return savedAccounts.map((x)=>x['email']??'').where((x)=>x.toLowerCase().contains(q));},onSelected:selectSavedAccount,fieldViewBuilder:(context,controller,focusNode,onSubmitted){controller.value=email.value;controller.addListener(()=>email.value=controller.value);return TextField(controller:email,focusNode:focusNode,keyboardType:TextInputType.emailAddress,autocorrect:false,autofillHints:const [AutofillHints.username],decoration:const InputDecoration(hintText:'ইমেইল লিখুন বা সংরক্ষিত অ্যাকাউন্ট বেছে নিন'));},optionsViewBuilder:(context,onSelected,options)=>Align(alignment:Alignment.topLeft,child:Material(elevation:6,borderRadius:BorderRadius.circular(12),child:ConstrainedBox(constraints:const BoxConstraints(maxHeight:220),child:ListView(shrinkWrap:true,padding:EdgeInsets.zero,children:options.map((option)=>ListTile(leading:const Icon(Icons.account_circle_outlined),title:Text(option),subtitle:const Text('সংরক্ষিত অ্যাকাউন্ট'),onTap:()=>onSelected(option))).toList()))))),
   const SizedBox(height:18),
   const Text('পাসওয়ার্ড',style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:8),
-  TextField(controller:password,obscureText:hide,decoration:InputDecoration(hintText:'ওয়েবসাইটের পাসওয়ার্ড',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),
-  CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,controlAffinity:ListTileControlAffinity.leading,value:remember,onChanged:busy?null:(v)async{final keep=v??false;setState(()=>remember=keep);if(!keep){await store.delete(key:'saved_login_email');await store.delete(key:'saved_login_password');}},title:const Text('এই ডিভাইসে ইমেইল ও পাসওয়ার্ড সংরক্ষণ করুন',style:TextStyle(fontSize:13,color:muted))),
+  TextField(controller:password,obscureText:hide,autofillHints:const [AutofillHints.password],decoration:InputDecoration(hintText:'ওয়েবসাইটের পাসওয়ার্ড',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),
+  CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,controlAffinity:ListTileControlAffinity.leading,value:remember,onChanged:busy?null:(v)async{final keep=v??false;setState(()=>remember=keep);if(!keep){await store.delete(key:'saved_login_email');await store.delete(key:'saved_login_password');}},title:const Text('লগইন তথ্য সংরক্ষণ করুন',style:TextStyle(fontSize:13,color:muted))),
   if(error!=null)Padding(padding:const EdgeInsets.only(top:8),child:Text(error!,style:const TextStyle(color:Colors.red,fontSize:13))),
   const SizedBox(height:24),
   SizedBox(height:52,child:FilledButton(onPressed:busy?null:login,child:busy?const SizedBox(width:22,height:22,child:CircularProgressIndicator(color:Colors.white,strokeWidth:2)):const Text('লগইন করুন',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)))),
@@ -238,7 +240,7 @@ Future<void> setupPushNotifications() async {
    final token=await messaging.getToken();
    if(token!=null&&token.isNotEmpty){await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});}
    messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(_){}});
-   FirebaseMessaging.onMessage.listen((message){if(mounted){final title=message.notification?.title??'নতুন নোটিফিকেশন';final body=message.notification?.body??'';ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(body.isEmpty?title:'$title: $body')));}});
+   FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final body=message.notification?.body??'';const details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true);await localNotifications.show(message.hashCode,title,body,const NotificationDetails(android:details));});
    FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
    final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
   } catch(e) { debugPrint('Push notification setup failed: $e'); }
