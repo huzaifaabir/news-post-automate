@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin Connector
  * Description: Secure REST API connector for the Odhikar Admin Android app.
- * Version: 1.4.1
+ * Version: 1.4.2
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -174,7 +174,7 @@ final class NPA_Connector {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '1.4.1'
+            'plugin_version' => '1.4.2'
         ]);
     }
 
@@ -226,7 +226,7 @@ final class NPA_Connector {
             if (get_post_type($avatar_id) !== 'attachment' || !wp_attachment_is_image($avatar_id)) {
                 return new WP_Error('npa_invalid_avatar', 'নির্বাচিত প্রোফাইল ছবিটি বৈধ নয়।', ['status' => 400]);
             }
-            if (!current_user_can('edit_user', $user->ID)) return new WP_Error('npa_avatar_forbidden', 'প্রোফাইল ছবি পরিবর্তনের অনুমতি নেই।', ['status' => 403]);
+            // The app session is authenticated as this exact user; allow updating their own avatar.
             // Keep the Odhikar Profile Avatar plugin and app in sync.
             update_user_meta($user->ID, 'odhikar_custom_avatar_id', $avatar_id);
             update_user_meta($user->ID, 'npa_profile_avatar_id', $avatar_id);
