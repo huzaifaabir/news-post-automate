@@ -180,7 +180,7 @@ class _WorkspaceState extends State<Workspace>{
    Widget editor()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800))),TextButton.icon(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,size:20),label:const Text('ছবি যোগ করুন'))]),
     const Padding(padding:EdgeInsets.only(bottom:8),child:Text('এখানে সংবাদ লিখুন। ছবি যোগ করলে লেখার মধ্যেই সীমিত আকারে বসবে।',style:TextStyle(color:muted,fontSize:12))),
-    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent)),IconButton(tooltip:'নির্বাচিত ছবি মুছুন',onPressed:(){body.execCommand('delete');},icon:const Icon(Icons.delete_outline_rounded,color:Colors.redAccent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
+    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false,customOptions:r'''popover: { image: [['remove', ['removeMedia']]] }'''),htmlToolbarOptions:HtmlToolbarOptions(defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
    ]);
    Widget content;
    if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -349,24 +349,50 @@ Future<void> setupPushNotifications() async {
   ]));
 }
 Future<void>submit()async{
- if(headline.text.trim().isEmpty||categoryId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Headline ও Category পূরণ করুন।')));return;}
- var editorHtml=await body.getText();
- editorHtml=constrainEditorImages(editorHtml);
- if(editorHtml.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}
- final selected=image??(imagePath==null?null:File(imagePath!));
- if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}
- if(selected!=null&&!canUpload){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া Post করতে পারবেন।')));return;}
- setState(()=>sending=true);_composerRefresh?.call();
+ if(sending)return;
+ setState(()=>sending=true);
+ _composerRefresh?.call();
  try{
+  // Let Flutter paint the busy state before reading the WebView editor.
+  await Future.delayed(const Duration(milliseconds:80));
+  if(!editorReady)throw Exception('সংবাদ লেখার ঘরটি এখনো প্রস্তুত হয়নি। একটু অপেক্ষা করে আবার চেষ্টা করুন।');
+  if(headline.text.trim().isEmpty)throw Exception('সংবাদের শিরোনাম লিখুন।');
+  if(categoryId==null)throw Exception('একটি বিভাগ নির্বাচন করুন।');
+  var editorHtml=await body.getText().timeout(const Duration(seconds:20),onTimeout:()=>throw Exception('সংবাদের লেখা পড়তে সময় বেশি লাগছে। আবার চেষ্টা করুন।'));
+  editorHtml=constrainEditorImages(editorHtml);
+  if(editorHtml.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim().isEmpty)throw Exception('বিস্তারিত সংবাদ লিখুন।');
+  final selected=image??(imagePath==null?null:File(imagePath!));
+  if(selected!=null&&!await selected.exists())throw Exception('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।');
+  if(selected!=null&&!canUpload)throw Exception('এই অ্যাকাউন্টে ছবি আপলোডের অনুমতি নেই। ছবি ছাড়া নিউজ পাঠাতে পারবেন।');
   final title=headline.text.trim();
   final fields={'title':title,'subtitle':subtitle.text.trim(),'content':editorHtml,'categoryId':(categoryId??0).toString(),'imageCaption':imageCaption.text.trim()};
-  final r=selected!=null?await Api.upload('/api/portals/$pid/posts',fields,selected):await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);
-  headline.clear();subtitle.clear();body.setText('');imageCaption.clear();await store.delete(key:imageStoreKey);await store.delete(key:'news_draft_$pid');setState((){image=null;imagePath=null;});
-  if(mounted&&Navigator.of(context).canPop())Navigator.of(context).pop();
+  final r=selected!=null
+   ?await Api.upload('/api/portals/$pid/posts',fields,selected)
+   :await Api.call('/api/portals/$pid/posts',method:'POST',body:fields);
+  if(!mounted)return;
+  final p=Map<String,dynamic>.from(r['post']??{});
+  final status=(p['status']??'').toString();
+  if(status.isEmpty)throw Exception('সার্ভার থেকে পোস্টের অবস্থা নিশ্চিত করা যায়নি। নিউজ তালিকা Refresh করে যাচাই করুন।');
+  headline.clear();subtitle.clear();body.setText('');imageCaption.clear();
+  await store.delete(key:imageStoreKey);
+  await store.delete(key:'news_draft_$pid');
+  setState(()=>{image=null,imagePath=null});
+  if(Navigator.of(context).canPop())Navigator.of(context).pop();
   await refresh();
-  if(mounted){final p=Map<String,dynamic>.from(r['post']??{});await showResultDialog(title:title,published:p['status']=='publish',url:p['url']?.toString());}
- }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
- finally{if(mounted){setState(()=>sending=false);_composerRefresh?.call();}}
+  if(mounted)await showResultDialog(title:title,published:status=='publish',url:p['url']?.toString());
+ }catch(e){
+  if(mounted){
+   final message=e.toString().replaceFirst('Exception: ','');
+   await showDialog<void>(context:context,builder:(d)=>AlertDialog(
+    icon:const Icon(Icons.error_outline_rounded,color:Colors.redAccent,size:38),
+    title:const Text('নিউজ পাঠানো যায়নি'),
+    content:Text(message),
+    actions:[FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('ঠিক আছে'))],
+   ));
+  }
+ }finally{
+  if(mounted){setState(()=>sending=false);_composerRefresh?.call();}
+ }
 }
 Future<void>publishPost(Map<String,dynamic>p)async{
  try{
