@@ -33,6 +33,11 @@ final class NPA_Connector {
             'callback' => [__CLASS__, 'update_profile'],
             'permission_callback' => [__CLASS__, 'can_access']
         ]);
+        register_rest_route(self::NS, '/profile/avatar', [
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'upload_profile_avatar'],
+            'permission_callback' => [__CLASS__, 'can_access']
+        ]);
         register_rest_route(self::NS, '/site', [
             'methods' => 'GET',
             'callback' => [__CLASS__, 'site_info'],
@@ -205,6 +210,48 @@ final class NPA_Connector {
             'username' => (string) $user->user_login,
             'roles' => array_values((array) $user->roles)
         ]);
+    }
+
+    public static function upload_profile_avatar($request) {
+        $user = self::app_user();
+        if (!$user || !user_can($user, 'edit_posts')) {
+            return new WP_Error('npa_avatar_forbidden', 'প্রোফাইল ছবি পরিবর্তনের অনুমতি নেই।', ['status' => 403]);
+        }
+        if (empty($_FILES['image']) || empty($_FILES['image']['tmp_name'])) {
+            return new WP_Error('npa_missing_avatar', 'প্রোফাইল ছবি নির্বাচন করুন।', ['status' => 400]);
+        }
+        $file = $_FILES['image'];
+        if ((int) $file['size'] > 8 * 1024 * 1024) {
+            return new WP_Error('npa_avatar_too_large', 'ছবির সাইজ ৮ MB-এর বেশি হতে পারবে না।', ['status' => 400]);
+        }
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+        $checked = wp_check_filetype_and_ext($file['tmp_name'], $file['name']);
+        $allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (empty($checked['type']) || !in_array($checked['type'], $allowed, true)) {
+            return new WP_Error('npa_invalid_avatar', 'JPG, PNG অথবা WEBP ছবি ব্যবহার করুন।', ['status' => 400]);
+        }
+        $uploaded = wp_handle_upload($file, ['test_form' => false, 'mimes' => ['jpg|jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp']]);
+        if (!empty($uploaded['error'])) {
+            return new WP_Error('npa_avatar_upload_failed', $uploaded['error'], ['status' => 500]);
+        }
+        $attachment = [
+            'post_mime_type' => $uploaded['type'],
+            'post_title' => sanitize_file_name(pathinfo($file['name'], PATHINFO_FILENAME)),
+            'post_content' => '',
+            'post_status' => 'inherit',
+            'post_author' => $user->ID
+        ];
+        $attachment_id = wp_insert_attachment($attachment, $uploaded['file']);
+        if (is_wp_error($attachment_id) || !$attachment_id) {
+            return new WP_Error('npa_avatar_attach_failed', 'ছবিটি Media Library-তে সংরক্ষণ করা যায়নি।', ['status' => 500]);
+        }
+        $metadata = wp_generate_attachment_metadata($attachment_id, $uploaded['file']);
+        if (is_array($metadata)) wp_update_attachment_metadata($attachment_id, $metadata);
+        update_user_meta($user->ID, 'odhikar_custom_avatar_id', (int) $attachment_id);
+        update_user_meta($user->ID, 'npa_profile_avatar_id', (int) $attachment_id);
+        $url = wp_get_attachment_image_url($attachment_id, 'thumbnail');
+        return rest_ensure_response(['avatar_id' => (int) $attachment_id, 'url' => $url ?: $uploaded['url']]);
     }
 
     public static function update_profile($request) {
