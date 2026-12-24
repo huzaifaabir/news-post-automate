@@ -212,7 +212,13 @@ class _WorkspaceState extends State<Workspace>{
    Widget editor()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontWeight:FontWeight.w700))),IconButton(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,color:accent))]),
     Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(toolbarType:ToolbarType.nativeGrid,defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(html);}))),
-    const Padding(padding:EdgeInsets.only(top:6),child:Text('Bold, Italic, Quotation এবং ছবি যোগ—প্রয়োজনীয় চারটি অপশন।',style:TextStyle(color:muted,fontSize:11)))
+    Row(mainAxisAlignment:MainAxisAlignment.end,children:[
+     const Text('ছবি সিলেক্ট করে কোণা টেনে সাইজ বদলান',style:TextStyle(color:muted,fontSize:10)),
+     const SizedBox(width:8),
+     IconButton(tooltip:'ছবি বামে',visualDensity:VisualDensity.compact,onPressed:()=>body.execCommand('justifyLeft'),icon:const Icon(Icons.format_align_left,size:19)),
+     IconButton(tooltip:'ছবি মাঝখানে',visualDensity:VisualDensity.compact,onPressed:()=>body.execCommand('justifyCenter'),icon:const Icon(Icons.format_align_center,size:19)),
+     IconButton(tooltip:'ছবি ডানে',visualDensity:VisualDensity.compact,onPressed:()=>body.execCommand('justifyRight'),icon:const Icon(Icons.format_align_right,size:19)),
+    ])
    ]);
    Widget content;
    if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
