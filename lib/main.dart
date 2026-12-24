@@ -138,7 +138,7 @@ class _HomeState extends State<Home>{
  }
  @override Widget build(BuildContext c)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:750),curve:Curves.easeOutCubic,builder:(context,value,child)=>Opacity(opacity:value,child:Transform.translate(offset:Offset(0,22*(1-value)),child:child)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
   const SizedBox(height:20),
-  Center(child:Container(width:112,height:112,padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright]),borderRadius:BorderRadius.circular(28),boxShadow:[BoxShadow(color:bright.withOpacity(.22),blurRadius:24,offset:const Offset(0,10))]),child:Image.asset('assets/logo white.png',fit:BoxFit.contain))),
+  Center(child:Container(width:112,height:112,padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright]),borderRadius:BorderRadius.circular(28),boxShadow:[BoxShadow(color:bright.withOpacity(.22),blurRadius:24,offset:const Offset(0,10))]),child:Image.asset('assets/odhikar.png',fit:BoxFit.contain, errorBuilder:(_,__,___)=>const Icon(Icons.newspaper_rounded,color:accent,size:64)))),
   const SizedBox(height:22),
   const Text('অধিকার অ্যাডমিন',textAlign:TextAlign.center,style:TextStyle(fontSize:29,fontWeight:FontWeight.w800,color:Color(0xFF202027))),
   const SizedBox(height:7),
