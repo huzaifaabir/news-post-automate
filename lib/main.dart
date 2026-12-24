@@ -55,7 +55,7 @@ String richBodyToHtml(String source) {
   for (final raw in lines) {
     final line = raw.trimRight();
     if (line.trim().startsWith('>')) {
-      quoteLines.add(line.trim().replaceFirst(RegExp(r'^>\\s?'), ''));
+      quoteLines.add(line.trim().replaceFirst(RegExp(r'^>\s?'), ''));
     } else {
       flushQuote();
       if (line.trim().isEmpty) {
