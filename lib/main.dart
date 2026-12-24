@@ -247,8 +247,8 @@ class _WorkspaceState extends State<Workspace>{
     Padding(padding:const EdgeInsets.fromLTRB(16,8,16,16),child:Row(children:[
      if(step>0)Expanded(child:OutlinedButton(onPressed:sending?null:()=>refreshDialog(()=>step--),child:const Text('পূর্ববর্তী')))else const Spacer(),const SizedBox(width:8),
      Expanded(child:FilledButton(onPressed:sending?null:()async{
-      if(step==0){if(headline.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Headline লিখুন।')));return;}refreshDialog(()=>step=1);return;}
-      if(step==1){if(categoryId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Category নির্বাচন করুন।')));return;}final html=await body.getText();preview=html.replaceAll(RegExp(r'<(br|/p|/div|/h[1-6])[^>]*>',caseSensitive:false),'\n').replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').replaceAll('&amp;','&').replaceAll('&quot;','"').trim();if(preview.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}refreshDialog(()=>step=2);return;}
+      if(step==0){if(headline.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Headline লিখুন।')));return;}final html=await body.getText();preview=html.replaceAll(RegExp(r'<(br|/p|/div|/h[1-6])[^>]*>',caseSensitive:false),'\n').replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').replaceAll('&amp;','&').replaceAll('&quot;','"').trim();if(preview.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}refreshDialog(()=>step=1);return;}
+      if(step==1){if(categoryId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Category নির্বাচন করুন।')));return;}refreshDialog(()=>step=2);return;}
       await submit();
      },child:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):Text(step==2?(canPublish?'Publish':'Review-এর জন্য পাঠান'):'পরবর্তী')))
     ]))
