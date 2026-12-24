@@ -390,7 +390,7 @@ Future<void> setupPushNotifications() async {
 Future<void>submit()async{
  if(headline.text.trim().isEmpty||categoryId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Headline ও Category পূরণ করুন।')));return;}
  var editorHtml=await body.getText();
- editorHtml=editorHtml.replaceAll(RegExp(r'max-height\\s*:\\s*220px;?',caseSensitive:false),'');
+ editorHtml=editorHtml.replaceAll('max-height:220px;','');
  if(editorHtml.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}
  final selected=image??(imagePath==null?null:File(imagePath!));
  if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}
