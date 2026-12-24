@@ -15,7 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await Firebase.initializeApp(); runApp(const App()); }
 const api='https://news-post-automate-api.onrender.com';
-const bg=Colors.white,panel=Colors.white,accent=Color(0xFF0C373D),muted=Color(0xFF667477);
+const bg=Colors.white,panel=Colors.white,accent=Color(0xFF0C373D),bright=Color(0xFF00CBE7),muted=Color(0xFF667477);
 const store=FlutterSecureStorage();
 
 class Api{
@@ -35,45 +35,48 @@ class Api{
 }
 class App extends StatelessWidget{
  const App({super.key});
- @override Widget build(BuildContext c)=>MaterialApp(title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,surface:panel),useMaterial3:true,textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
+ @override Widget build(BuildContext c)=>MaterialApp(title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,secondary:bright,surface:panel),useMaterial3:true,textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
 }
 class Gate extends StatefulWidget{const Gate({super.key});@override State<Gate>createState()=>_GateState();}
 class _GateState extends State<Gate>{
- bool ready=false;Map<String,dynamic>? savedPortal;
+ bool ready=false;Map<String,dynamic>? savedPortal;Map<String,dynamic>? initialData;
  @override void initState(){super.initState();init();}
  Future<void>init()async{
+  final started=DateTime.now();
   try{
-   final values=await Future.wait([
-    store.read(key:'installation_id'),
-    store.read(key:'active_portal'),
-   ]);
+   final values=await Future.wait([store.read(key:'installation_id'),store.read(key:'active_portal')]);
    var id=values[0];
-   if(id==null){
-    final r=Random.secure();
-    id=List.generate(32,(_)=>r.nextInt(16).toRadixString(16)).join();
-    await store.write(key:'installation_id',value:id);
-   }
+   if(id==null){final r=Random.secure();id=List.generate(32,(_)=>r.nextInt(16).toRadixString(16)).join();await store.write(key:'installation_id',value:id);}
    Api.installationId=id;
    final saved=values[1];
-   if(saved!=null){
+   if(saved!=null){try{savedPortal=Map<String,dynamic>.from(jsonDecode(saved) as Map);}catch(e){debugPrint('Saved portal cache invalid: $e');await store.delete(key:'active_portal');}}
+   if(savedPortal!=null){
+    final pid=(savedPortal!['id']??savedPortal!['_id']).toString();
     try{
-     savedPortal=Map<String,dynamic>.from(jsonDecode(saved) as Map);
-    }catch(e){
-     debugPrint('Saved portal cache invalid: $e');
-     await store.delete(key:'active_portal');
-    }
+     final results=await Future.wait([Api.call('/api/portals/$pid/categories'),Api.call('/api/portals/$pid/posts')]).timeout(const Duration(seconds:24));
+     initialData={'categories':results[0]['categories']??[],'posts':results[1]['posts']??[],'counts':results[1]['counts']??{},'canPublish':results[1]['canPublish']==true,'canUpload':results[1]['canUpload']==true,'canDelete':results[1]['canDelete']==true};
+    }catch(e){debugPrint('Splash news preload failed: $e');}
    }
-  }catch(e){
-   debugPrint('Local session restore failed: $e');
-  }
+  }catch(e){debugPrint('Local session restore failed: $e');}
+  final elapsed=DateTime.now().difference(started);
+  if(elapsed< const Duration(milliseconds:2200)){await Future.delayed(const Duration(milliseconds:2200)-elapsed);}
   if(mounted)setState(()=>ready=true);
  }
- @override Widget build(BuildContext c)=>!ready?const Scaffold(body:Center(child:CircularProgressIndicator())):savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!):const Home();
+ @override Widget build(BuildContext c)=>!ready?const SplashScreen():savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!,initialData:initialData):const Home();
+}
+class SplashScreen extends StatefulWidget{const SplashScreen({super.key});@override State<SplashScreen>createState()=>_SplashScreenState();}
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin{
+ late final AnimationController controller;
+ @override void initState(){super.initState();controller=AnimationController(vsync:this,duration:const Duration(milliseconds:1500))..repeat(reverse:true);}
+ @override void dispose(){controller.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(body:Container(width:double.infinity,height:double.infinity,decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright])),child:Center(child:AnimatedBuilder(animation:controller,builder:(context,child){final t=Curves.easeInOut.transform(controller.value);return Opacity(opacity:.78+.22*t,child:Transform.scale(scale:.94+.06*t,child:child));},child:Container(width:118,height:118,padding:const EdgeInsets.all(17),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(30),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.13),blurRadius:28,offset:const Offset(0,12))]),child:Image.asset('assets/logo white.png',fit:BoxFit.contain))))));
 }
 class Home extends StatefulWidget{const Home({super.key});@override State<Home>createState()=>_HomeState();}
 class _HomeState extends State<Home>{
  final email=TextEditingController(),password=TextEditingController();
- bool hide=true,busy=false;String?error;
+ bool hide=true,busy=false,remember=false;String?error;
+ @override void initState(){super.initState();restoreLogin();}
+ Future<void>restoreLogin()async{try{final values=await Future.wait([store.read(key:'saved_login_email'),store.read(key:'saved_login_password')]);if(values[0]!=null&&values[1]!=null&&mounted){email.text=values[0]!;password.text=values[1]!;setState(()=>remember=true);}}catch(e){debugPrint('Saved login restore failed: $e');}}
  @override void dispose(){email.dispose();password.dispose();super.dispose();}
  Future<void>login()async{
   final e=email.text.trim(),p=password.text;
@@ -91,8 +94,8 @@ class _HomeState extends State<Home>{
   finally{if(mounted)setState(()=>busy=false);}
  }
  @override Widget build(BuildContext c)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:750),curve:Curves.easeOutCubic,builder:(context,value,child)=>Opacity(opacity:value,child:Transform.translate(offset:Offset(0,22*(1-value)),child:child)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-  const SizedBox(height:28),
-  Center(child:Container(width:104,height:104,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:accent,borderRadius:BorderRadius.circular(24)),child:Image.asset('assets/logo white.png',fit:BoxFit.contain))),
+  const SizedBox(height:20),
+  Center(child:Container(width:112,height:112,padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright]),borderRadius:BorderRadius.circular(28),boxShadow:[BoxShadow(color:bright.withOpacity(.22),blurRadius:24,offset:const Offset(0,10))]),child:Image.asset('assets/logo white.png',fit:BoxFit.contain))),
   const SizedBox(height:22),
   const Text('অধিকার অ্যাডমিন',textAlign:TextAlign.center,style:TextStyle(fontSize:29,fontWeight:FontWeight.w800,color:Color(0xFF202027))),
   const SizedBox(height:7),
@@ -103,20 +106,21 @@ class _HomeState extends State<Home>{
   const SizedBox(height:18),
   const Text('পাসওয়ার্ড',style:TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:8),
   TextField(controller:password,obscureText:hide,decoration:InputDecoration(hintText:'ওয়েবসাইটের পাসওয়ার্ড',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),
-  if(error!=null)Padding(padding:const EdgeInsets.only(top:14),child:Text(error!,style:const TextStyle(color:Colors.red,fontSize:13))),
+  CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,controlAffinity:ListTileControlAffinity.leading,value:remember,onChanged:busy?null:(v)=>setState(()=>remember=v??false),title:const Text('এই ডিভাইসে ইমেইল ও পাসওয়ার্ড সংরক্ষণ করুন',style:TextStyle(fontSize:13,color:muted))),
+  if(error!=null)Padding(padding:const EdgeInsets.only(top:8),child:Text(error!,style:const TextStyle(color:Colors.red,fontSize:13))),
   const SizedBox(height:24),
   SizedBox(height:52,child:FilledButton(onPressed:busy?null:login,child:busy?const SizedBox(width:22,height:22,child:CircularProgressIndicator(color:Colors.white,strokeWidth:2)):const Text('লগইন করুন',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)))),
   const SizedBox(height:20),
   const Text('ODHIKAR.NEWS  •  SECURE ADMIN ACCESS',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12))
  ])))))));
 }
-class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
+class Workspace extends StatefulWidget{final Map<String,dynamic> portal;final Map<String,dynamic>? initialData;const Workspace({super.key,required this.portal,this.initialData});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),body=TextEditingController(),imageCaption=TextEditingController();
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
+ @override void initState(){super.initState();restoreSelectedImage();if(widget.initialData!=null){final d=widget.initialData!;categories=d['categories']??[];posts=d['posts']??[];counts=Map<String,dynamic>.from(d['counts']??{});canPublish=d['canPublish']==true;canUpload=d['canUpload']==true;canDelete=d['canDelete']==true;loading=false;}else{refresh();}loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
  Future<void> openComposer()async{
