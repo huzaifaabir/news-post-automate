@@ -57,53 +57,18 @@ String constrainEditorImages(String html) {
       var attributes = match.group(1) ?? '';
       attributes = attributes
           .replaceAll(RegExp(r'\sstyle\s*=\s*"[^"]*"', caseSensitive: false), '')
-          .replaceAll(RegExp(r'\s(?:width|height)\s*=\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)', caseSensitive: false), '');
+          .replaceAll(RegExp(r'\s(?:width|height)\s*=\s*("[^"]*"|[^\s>]+)', caseSensitive: false), '');
       return '<img$attributes style="width:75%;max-width:75%;height:auto;display:block;margin:12px auto;object-fit:contain;border-radius:8px;" />';
     },
   );
 }
-String richBodyToHtml(String source) {
-  final lines = source.replaceAll('\r\n', '\n').split('\n');
-  final output = <String>[];
-  final quoteLines = <String>[];
-  String esc(String value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  String inline(String value) {
-    var v = esc(value);
-    v = v.replaceAllMapped(RegExp(r'\[\[NPA_IMAGE:(https?://[^\]]+)\]\]'), (m) => '<img src="${m[1]}" alt="" style="width:75%;max-width:75%;height:auto;object-fit:contain;display:block;margin:12px auto;border-radius:8px;" />');
-    v = v.replaceAllMapped(RegExp(r'\*\*(.+?)\*\*'), (m) => '<strong>${m[1]}</strong>');
-    v = v.replaceAllMapped(RegExp(r'(?<!\*)\*([^*\n]+)\*(?!\*)'), (m) => '<em>${m[1]}</em>');
-    return v;
-  }
-  void flushQuote() {
-    if (quoteLines.isNotEmpty) {
-      output.add('<blockquote>' + quoteLines.map((line) => '<p>' + inline(line) + '</p>').join() + '</blockquote>');
-      quoteLines.clear();
-    }
-  }
-  for (final raw in lines) {
-    final line = raw.trimRight();
-    if (line.trim().startsWith('>')) {
-      quoteLines.add(line.trim().replaceFirst(RegExp(r'^>\s?'), ''));
-    } else {
-      flushQuote();
-      if (line.trim().isEmpty) {
-        output.add('');
-      } else {
-        output.add('<p>' + inline(line) + '</p>');
-      }
-    }
-  }
-  flushQuote();
-  return output.join('\n');
-}
-
 class App extends StatelessWidget{
  const App({super.key});
  @override Widget build(BuildContext c)=>MaterialApp(title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,secondary:bright,surface:panel),useMaterial3:true,textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
 }
 class Gate extends StatefulWidget{const Gate({super.key});@override State<Gate>createState()=>_GateState();}
 class _GateState extends State<Gate>{
- bool ready=false;Map<String,dynamic>? savedPortal;Map<String,dynamic>? initialData;
+ bool ready=false;Map<String,dynamic>? savedPortal;
  @override void initState(){super.initState();init();}
  Future<void>init()async{
   try{
@@ -116,7 +81,7 @@ class _GateState extends State<Gate>{
   }catch(e){debugPrint('Local session restore failed: $e');}
   if(mounted)setState(()=>ready=true);
  }
- @override Widget build(BuildContext c)=>!ready?const SplashScreen():savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!,initialData:initialData):const Home();
+ @override Widget build(BuildContext c)=>!ready?const SplashScreen():savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!):const Home();
 }
 class SplashScreen extends StatefulWidget{const SplashScreen({super.key});@override State<SplashScreen>createState()=>_SplashScreenState();}
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin{
@@ -173,7 +138,7 @@ class _HomeState extends State<Home>{
   const Text('ODHIKAR.NEWS  •  SECURE ADMIN ACCESS',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12))
  ])))))));
 }
-class Workspace extends StatefulWidget{final Map<String,dynamic> portal;final Map<String,dynamic>? initialData;const Workspace({super.key,required this.portal,this.initialData});@override State<Workspace>createState()=>_WorkspaceState();}
+class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=HtmlEditorController();
@@ -181,7 +146,7 @@ class _WorkspaceState extends State<Workspace>{
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();restoreSelectedImage();if(widget.initialData!=null){final d=widget.initialData!;categories=d['categories']??[];posts=d['posts']??[];counts=Map<String,dynamic>.from(d['counts']??{});canPublish=d['canPublish']==true;canUpload=d['canUpload']==true;canDelete=d['canDelete']==true;loading=false;}else{refresh();}loadProfile();setupPushNotifications();}
+ @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
  Future<void> insertInlineImage() async {
