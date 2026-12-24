@@ -55,11 +55,10 @@ String constrainEditorImages(String html) {
     RegExp(r'<img\b([^>]*)>', caseSensitive: false),
     (match) {
       var attributes = match.group(1) ?? '';
-      attributes = attributes.replaceAll(
-        RegExp(r'\sstyle\s*=\s*"[^"]*"', caseSensitive: false),
-        '',
-      );
-      return '<img$attributes style="max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:8px;" />';
+      attributes = attributes
+          .replaceAll(RegExp(r'\sstyle\s*=\s*"[^"]*"', caseSensitive: false), '')
+          .replaceAll(RegExp(r'\s(?:width|height)\s*=\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)', caseSensitive: false), '');
+      return '<img$attributes style="width:75%;max-width:75%;height:auto;display:block;margin:12px auto;object-fit:contain;border-radius:8px;" />';
     },
   );
 }
@@ -70,7 +69,7 @@ String richBodyToHtml(String source) {
   String esc(String value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   String inline(String value) {
     var v = esc(value);
-    v = v.replaceAllMapped(RegExp(r'\[\[NPA_IMAGE:(https?://[^\]]+)\]\]'), (m) => '<img src="${m[1]}" alt="" style="max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;display:block;margin:10px auto;border-radius:8px;" />');
+    v = v.replaceAllMapped(RegExp(r'\[\[NPA_IMAGE:(https?://[^\]]+)\]\]'), (m) => '<img src="${m[1]}" alt="" style="width:75%;max-width:75%;height:auto;object-fit:contain;display:block;margin:12px auto;border-radius:8px;" />');
     v = v.replaceAllMapped(RegExp(r'\*\*(.+?)\*\*'), (m) => '<strong>${m[1]}</strong>');
     v = v.replaceAllMapped(RegExp(r'(?<!\*)\*([^*\n]+)\*(?!\*)'), (m) => '<em>${m[1]}</em>');
     return v;
@@ -107,7 +106,6 @@ class _GateState extends State<Gate>{
  bool ready=false;Map<String,dynamic>? savedPortal;Map<String,dynamic>? initialData;
  @override void initState(){super.initState();init();}
  Future<void>init()async{
-  final started=DateTime.now();
   try{
    final values=await Future.wait([store.read(key:'installation_id'),store.read(key:'active_portal')]);
    var id=values[0];
@@ -115,16 +113,7 @@ class _GateState extends State<Gate>{
    Api.installationId=id;
    final saved=values[1];
    if(saved!=null){try{savedPortal=Map<String,dynamic>.from(jsonDecode(saved) as Map);}catch(e){debugPrint('Saved portal cache invalid: $e');await store.delete(key:'active_portal');}}
-   if(savedPortal!=null){
-    final pid=(savedPortal!['id']??savedPortal!['_id']).toString();
-    try{
-     final results=await Future.wait([Api.call('/api/portals/$pid/categories'),Api.call('/api/portals/$pid/posts')]).timeout(const Duration(seconds:24));
-     initialData={'categories':results[0]['categories']??[],'posts':results[1]['posts']??[],'counts':results[1]['counts']??{},'canPublish':results[1]['canPublish']==true,'canUpload':results[1]['canUpload']==true,'canDelete':results[1]['canDelete']==true};
-    }catch(e){debugPrint('Splash news preload failed: $e');}
-   }
   }catch(e){debugPrint('Local session restore failed: $e');}
-  final elapsed=DateTime.now().difference(started);
-  if(elapsed< const Duration(milliseconds:2200)){await Future.delayed(const Duration(milliseconds:2200)-elapsed);}
   if(mounted)setState(()=>ready=true);
  }
  @override Widget build(BuildContext c)=>!ready?const SplashScreen():savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!,initialData:initialData):const Home();
@@ -139,14 +128,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 class Home extends StatefulWidget{const Home({super.key});@override State<Home>createState()=>_HomeState();}
 class _HomeState extends State<Home>{
  final email=TextEditingController(),password=TextEditingController();
- final emailFocus=FocusNode();
+
  List<Map<String,String>> savedAccounts=[];
  bool hide=true,busy=false,remember=true;String?error;
  @override void initState(){super.initState();restoreLogin();}
  Future<void>restoreLogin()async{try{final raw=await store.read(key:'saved_login_accounts');if(raw!=null){final decoded=jsonDecode(raw);if(decoded is List){savedAccounts=decoded.whereType<Map>().map((x)=>Map<String,String>.from(x.map((k,v)=>MapEntry(k.toString(),v.toString())))).where((x)=>(x['email']??'').isNotEmpty&&(x['password']??'').isNotEmpty).toList();}}final old=await Future.wait([store.read(key:'saved_login_email'),store.read(key:'saved_login_password')]);if(old[0]!=null&&old[1]!=null&&!savedAccounts.any((x)=>x['email']==old[0])){savedAccounts.add({'email':old[0]!,'password':old[1]!});await store.write(key:'saved_login_accounts',value:jsonEncode(savedAccounts));}await store.delete(key:'saved_login_email');await store.delete(key:'saved_login_password');if(mounted)setState((){});}catch(e){debugPrint('Saved account restore failed: $e');}}
  void selectSavedAccount(String value){final item=savedAccounts.firstWhere((x)=>x['email']==value,orElse:()=>{});email.text=value;password.text=item['password']??'';setState(()=>remember=true);}
  Future<void>saveAccount(String e,String p)async{savedAccounts.removeWhere((x)=>x['email']?.toLowerCase()==e.toLowerCase());savedAccounts.insert(0,{'email':e,'password':p});if(savedAccounts.length>10)savedAccounts=savedAccounts.take(10).toList();await store.write(key:'saved_login_accounts',value:jsonEncode(savedAccounts));}
- @override void dispose(){email.dispose();password.dispose();emailFocus.dispose();super.dispose();}
+ @override void dispose(){email.dispose();password.dispose();super.dispose();}
  Future<void>login()async{
   final e=email.text.trim(),p=password.text;
   if(e.isEmpty||!e.contains('@')){setState(()=>error='সঠিক ইমেইল ঠিকানা লিখুন।');return;}
@@ -186,7 +175,7 @@ class _HomeState extends State<Home>{
 }
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;final Map<String,dynamic>? initialData;const Workspace({super.key,required this.portal,this.initialData});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
- final form=GlobalKey<FormState>(),headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
+ final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=HtmlEditorController();
  bool editorReady=false;
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
@@ -206,7 +195,7 @@ class _WorkspaceState extends State<Workspace>{
    if (!url.startsWith('http')) throw Exception('ছবির URL পাওয়া যায়নি।');
    if(!editorReady)throw Exception('Editor এখনো প্রস্তুত হয়নি। একটু পরে আবার চেষ্টা করুন।');
    final safeUrl=url.replaceAll('"','%22');
-   body.insertHtml('<p style="text-align:center;margin:10px 0;"><img src="$safeUrl" alt="" style="display:inline-block;max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:8px;" /></p><p><br></p>');
+   body.insertHtml('<p style="text-align:center;margin:12px 0;"><img src="$safeUrl" alt="" style="width:75%;max-width:75%;height:auto;display:block;margin:0 auto;object-fit:contain;border-radius:8px;" /></p><p><br></p>');
    _composerRefresh?.call();
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সংবাদের ভেতরে ছবি যোগ হয়েছে।')));
   } catch (e) {
@@ -226,7 +215,7 @@ class _WorkspaceState extends State<Workspace>{
    Widget editor()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[const Expanded(child:Text('বিস্তারিত সংবাদ *',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800))),TextButton.icon(onPressed:canUpload?insertInlineImage:null,icon:const Icon(Icons.add_photo_alternate_outlined,size:20),label:const Text('ছবি যোগ করুন'))]),
     const Padding(padding:EdgeInsets.only(bottom:8),child:Text('এখানে সংবাদ লিখুন। ছবি যোগ করলে লেখার মধ্যেই সীমিত আকারে বসবে।',style:TextStyle(color:muted,fontSize:12))),
-    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
+    Container(decoration:BoxDecoration(border:Border.all(color:const Color(0xFFD8E5E5)),borderRadius:BorderRadius.circular(10),color:Colors.white),clipBehavior:Clip.antiAlias,child:HtmlEditor(controller:body,htmlEditorOptions:const HtmlEditorOptions(hint:'এখানে বিস্তারিত সংবাদ লিখুন...',shouldEnsureVisible:true,autoAdjustHeight:false),htmlToolbarOptions:HtmlToolbarOptions(defaultToolbarButtons:const [FontButtons(bold:true,italic:true,underline:false,clearAll:false,strikethrough:false,superscript:false,subscript:false)],customToolbarButtons:[IconButton(tooltip:'Quotation',onPressed:(){body.execCommand('formatBlock',argument:'blockquote');},icon:const Icon(Icons.format_quote_rounded,color:accent)),IconButton(tooltip:'নির্বাচিত ছবি মুছুন',onPressed:(){body.execCommand('delete');},icon:const Icon(Icons.delete_outline_rounded,color:Colors.redAccent))]),otherOptions:const OtherOptions(height:500),callbacks:Callbacks(onInit:(){editorReady=true;final html=(draft?['content']??'').toString();if(html.isNotEmpty)body.setText(constrainEditorImages(html));}))),
    ]);
    Widget content;
    if(step==0){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -239,7 +228,8 @@ class _WorkspaceState extends State<Workspace>{
    else if(step==1){content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     DropdownButtonFormField<String>(value:categoryId,decoration:const InputDecoration(labelText:'বিভাগ *'),items:categories.map((x)=>DropdownMenuItem<String>(value:x['id'].toString(),child:Text(x['name'].toString()))).toList(),onChanged:(v)=>refreshDialog(()=>categoryId=v)),
     const SizedBox(height:14),const Text('প্রধান ছবি',style:TextStyle(fontWeight:FontWeight.w700)),const SizedBox(height:8),
-    GestureDetector(onTap:canUpload?pick:null,child:CustomPaint(painter:DashedUploadBorder(),child:Container(width:double.infinity,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFFFFBFB),borderRadius:BorderRadius.circular(12)),child:image!=null?Column(children:[ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.file(image!,width:double.infinity,height:150,fit:BoxFit.cover)),TextButton.icon(onPressed:pick,icon:const Icon(Icons.refresh),label:const Text('ছবি পরিবর্তন'))]):const Column(children:[Icon(Icons.cloud_upload_rounded,color:accent,size:34),SizedBox(height:8),Text('ছবি নির্বাচন করতে ট্যাপ করুন')])))),
+    GestureDetector(onTap:image==null&&canUpload?pick:null,child:CustomPaint(painter:DashedUploadBorder(),child:Container(width:double.infinity,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFFFFBFB),borderRadius:BorderRadius.circular(12)),child:image!=null?Column(children:[ClipRRect(borderRadius:BorderRadius.circular(9),child:Image.file(image!,width:double.infinity,height:150,fit:BoxFit.cover)),TextButton.icon(onPressed:()async{await store.delete(key:imageStoreKey);refreshDialog((){image=null;imagePath=null;});},icon:const Icon(Icons.delete_outline_rounded,color:Colors.redAccent),label:const Text('ছবি মুছুন'))]):const Column(children:[Icon(Icons.cloud_upload_rounded,color:accent,size:34),SizedBox(height:8),Text('ছবি নির্বাচন করতে ট্যাপ করুন')])))),
+    const SizedBox(height:18),
     TextFormField(controller:imageCaption,decoration:const InputDecoration(labelText:'ছবির ক্যাপশন (ঐচ্ছিক)'))
    ]);}
    else{content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -261,8 +251,14 @@ class _WorkspaceState extends State<Workspace>{
     Padding(padding:const EdgeInsets.fromLTRB(16,8,16,16),child:Row(children:[
      if(step>0)Expanded(child:OutlinedButton(onPressed:sending?null:()=>refreshDialog(()=>step--),child:const Text('পূর্ববর্তী')))else const Spacer(),const SizedBox(width:8),
      Expanded(child:FilledButton(onPressed:sending?null:()async{
-      if(step==0){if(headline.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Headline লিখুন।')));return;}final html=await body.getText();preview=html.replaceAll(RegExp(r'<(br|/p|/div|/h[1-6])[^>]*>',caseSensitive:false),'\n').replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').replaceAll('&amp;','&').replaceAll('&quot;','"').trim();if(preview.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}refreshDialog(()=>step=1);return;}
-      if(step==1){if(categoryId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Category নির্বাচন করুন।')));return;}refreshDialog(()=>step=2);return;}
+      if(step==0){
+       if(headline.text.trim().isEmpty){await showDialog<void>(context:d,builder:(a)=>AlertDialog(title:const Text('শিরোনাম প্রয়োজন'),content:const Text('পরবর্তী ধাপে যাওয়ার আগে সংবাদের শিরোনাম লিখুন।'),actions:[FilledButton(onPressed:()=>Navigator.pop(a),child:const Text('ঠিক আছে'))]));return;}
+       final html=await body.getText();
+       preview=html.replaceAll(RegExp(r'<(br|/p|/div|/h[1-6])[^>]*>',caseSensitive:false),'\n').replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').replaceAll('&amp;','&').replaceAll('&quot;','"').trim();
+       if(preview.isEmpty){await showDialog<void>(context:d,builder:(a)=>AlertDialog(title:const Text('বিস্তারিত সংবাদ প্রয়োজন'),content:const Text('পরবর্তী ধাপে যাওয়ার আগে বিস্তারিত সংবাদ লিখুন।'),actions:[FilledButton(onPressed:()=>Navigator.pop(a),child:const Text('ঠিক আছে'))]));return;}
+       refreshDialog(()=>step=1);return;
+      }
+      if(step==1){if(categoryId==null){await showDialog<void>(context:d,builder:(a)=>AlertDialog(title:const Text('বিভাগ নির্বাচন করুন'),content:const Text('পরবর্তী ধাপে যাওয়ার আগে একটি বিভাগ নির্বাচন করুন।'),actions:[FilledButton(onPressed:()=>Navigator.pop(a),child:const Text('ঠিক আছে'))]));return;}refreshDialog(()=>step=2);return;}
       await submit();
      },child:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):Text(step==2?(canPublish?'Publish':'Review-এর জন্য পাঠান'):'পরবর্তী')))
     ]))
@@ -390,7 +386,7 @@ Future<void> setupPushNotifications() async {
 Future<void>submit()async{
  if(headline.text.trim().isEmpty||categoryId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Headline ও Category পূরণ করুন।')));return;}
  var editorHtml=await body.getText();
- editorHtml=editorHtml.replaceAll('max-height:220px;','');
+ editorHtml=constrainEditorImages(editorHtml);
  if(editorHtml.replaceAll(RegExp(r'<[^>]*>'),'').replaceAll('&nbsp;',' ').trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('বিস্তারিত সংবাদ লিখুন।')));return;}
  final selected=image??(imagePath==null?null:File(imagePath!));
  if(selected!=null&&!await selected.exists()){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('নির্বাচিত ছবিটি পাওয়া যাচ্ছে না। আবার নির্বাচন করুন।')));return;}
