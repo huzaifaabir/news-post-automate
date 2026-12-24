@@ -192,7 +192,7 @@ class _WorkspaceState extends State<Workspace>{
    final url = (uploaded['url'] ?? '').toString();
    if (!url.startsWith('http')) throw Exception('ছবির URL পাওয়া যায়নি।');
    if(!editorReady)throw Exception('Editor এখনো প্রস্তুত হয়নি। একটু পরে আবার চেষ্টা করুন।');
-   await body.insertNetworkImage(url);
+   body.insertNetworkImage(url);
    _composerRefresh?.call();
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সংবাদের ভেতরে ছবি যোগ হয়েছে।')));
   } catch (e) {
