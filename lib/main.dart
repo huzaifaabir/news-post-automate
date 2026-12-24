@@ -16,7 +16,17 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 final localNotifications=FlutterLocalNotificationsPlugin();
-Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await Firebase.initializeApp(); const android=AndroidInitializationSettings('@mipmap/ic_launcher'); await localNotifications.initialize(const InitializationSettings(android:android)); FirebaseMessaging.onBackgroundMessage(odhikarFirebaseBackgroundHandler); runApp(const App()); }
+Future<void> main() async {
+ WidgetsFlutterBinding.ensureInitialized();
+ await Firebase.initializeApp();
+ const android=AndroidInitializationSettings('@mipmap/ic_launcher');
+ await localNotifications.initialize(const InitializationSettings(android:android));
+ final androidNotifications=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+ await androidNotifications?.createNotificationChannel(const AndroidNotificationChannel('odhikar_newsroom','Odhikar Newsroom',description:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,playSound:true));
+ await FirebaseMessaging.instance.setAutoInitEnabled(true);
+ FirebaseMessaging.onBackgroundMessage(odhikarFirebaseBackgroundHandler);
+ runApp(const App());
+}
 @pragma('vm:entry-point')
 Future<void> odhikarFirebaseBackgroundHandler(RemoteMessage message) async { await Firebase.initializeApp(); }
 const api='https://news-post-automate-api.onrender.com';
@@ -233,14 +243,23 @@ class _WorkspaceState extends State<Workspace>{
 Future<void> setupPushNotifications() async {
   try {
    final messaging=FirebaseMessaging.instance;
-   await messaging.requestPermission(alert:true,badge:true,sound:true);
+   final permission=await messaging.requestPermission(alert:true,badge:true,sound:true,provisional:false);
+   if(permission.authorizationStatus==AuthorizationStatus.denied)throw Exception('এই অ্যাপের Notification permission বন্ধ আছে। Android Settings থেকে Allow করুন।');
+   final androidNotifications=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+   await androidNotifications?.requestNotificationsPermission();
    final token=await messaging.getToken();
-   if(token!=null&&token.isNotEmpty){await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});}
-   messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(_){}});
+   if(token==null||token.isEmpty)throw Exception('Firebase device token পাওয়া যায়নি।');
+   final registration=await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});
+   if(registration['registered']!=true)throw Exception('সার্ভারে device token নিবন্ধন হয়নি।');
+   debugPrint('Push token registered; Firebase: ${registration['firebase']}');
+   messaging.onTokenRefresh.listen((fresh) async {try{final r=await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});debugPrint('Refreshed push token registered: ${r['registered']}');}catch(e){debugPrint('Push token refresh registration failed: $e');}});
    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final body=message.notification?.body??'';const details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true);await localNotifications.show(message.hashCode,title,body,const NotificationDetails(android:details));});
    FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
    final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
-  } catch(e) { debugPrint('Push notification setup failed: $e'); }
+  } catch(e) {
+   debugPrint('Push notification setup failed: $e');
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('নোটিফিকেশন চালু হয়নি: $e')));
+  }
  }
  Future<void>restoreSelectedImage()async{
   try{
