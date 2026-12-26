@@ -14,3 +14,6 @@ The notifier retains its existing WordPress settings page under Settings → Odh
 
 ## Important
 This package has been assembled from the PHP files provided in the repository. It has not yet been tested against the live odhikar.news WordPress site or the Android APK. Browser push is provided by the notifier module; Android push delivery still depends on the app/backend FCM registration and delivery path.
+
+
+Build workflow: `.github/workflows/build-odhikar-admin-all-in-one.yml`.
