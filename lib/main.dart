@@ -725,7 +725,7 @@ class _SettingsPageState extends State<SettingsPage>{
   Card(child:Column(children:[
    SwitchListTile(value:sound,onChanged:loading?null:setSound,secondary:const Icon(Icons.volume_up_outlined,color:accent),title:const Text('Sound',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের শব্দ চালু বা বন্ধ করুন')),
    const Divider(height:1,indent:16,endIndent:16),
-   SwitchListTile.secondary(value:vibration,onChanged:loading?null:setVibration,secondary:const Icon(Icons.vibration,color:accent),title:const Text('Vibration',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের ভাইব্রেশন চালু বা বন্ধ করুন')),
+   SwitchListTile(value:vibration,onChanged:loading?null:setVibration,secondary:const Icon(Icons.vibration,color:accent),title:const Text('Vibration',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের ভাইব্রেশন চালু বা বন্ধ করুন')),
   ])),
   const SizedBox(height:24),
   SizedBox(height:52,child:OutlinedButton.icon(onPressed:loggingOut?null:logout,icon:loggingOut?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.logout_rounded,color:Colors.red),label:Text(loggingOut?'লগআউট হচ্ছে...':'লগআউট',style:const TextStyle(color:Colors.red,fontWeight:FontWeight.w700)),style:OutlinedButton.styleFrom(side:const BorderSide(color:Color(0xFFFFD6D6))))),
