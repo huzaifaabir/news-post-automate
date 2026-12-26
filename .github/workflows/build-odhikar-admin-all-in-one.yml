@@ -1,0 +1,28 @@
+name: Build Odhikar Admin All-in-One ZIP
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/pending-notifications-apk-hardening]
+    paths:
+      - 'wordpress-plugin/odhikar-admin-all-in-one/**'
+      - '.github/workflows/build-odhikar-admin-all-in-one.yml'
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PHP syntax
+        run: |
+          find wordpress-plugin/odhikar-admin-all-in-one -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Package plugin
+        run: |
+          mkdir -p dist
+          cp -R wordpress-plugin/odhikar-admin-all-in-one dist/odhikar-admin-all-in-one
+          cd dist
+          zip -r odhikar-admin-all-in-one.zip odhikar-admin-all-in-one
+          unzip -t odhikar-admin-all-in-one.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: odhikar-admin-all-in-one
+          path: dist/odhikar-admin-all-in-one.zip
+          if-no-files-found: error
