@@ -702,7 +702,7 @@ class _SettingsPageState extends State<SettingsPage>{
  Future<void>loadPreferences()async{
   final values=await Future.wait([store.read(key:'notification_sound'),store.read(key:'notification_vibration')]);
   if(!mounted)return;
-  setState(()=>{sound:values[0]!='false',vibration:values[1]!='false',loading:false});
+  setState((){sound=values[0]!='false';vibration=values[1]!='false';loading=false;});
  }
  Future<void>setSound(bool value)async{setState(()=>sound=value);await store.write(key:'notification_sound',value:value.toString());}
  Future<void>setVibration(bool value)async{setState(()=>vibration=value);await store.write(key:'notification_vibration',value:value.toString());}
