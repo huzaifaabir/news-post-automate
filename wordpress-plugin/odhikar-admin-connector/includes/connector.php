@@ -48,7 +48,7 @@ final class Odhikar_Admin_Connector_150 {
         $creds=['user_login'=>$login,'user_password'=>(string)($r['password'] ?? ''),'remember'=>false];
         $u=wp_signon($creds,is_ssl()); if (is_wp_error($u)) return new WP_Error('npa_login_failed','Username or password is incorrect.',['status'=>401]);
         if (!user_can($u,'edit_posts')) return new WP_Error('npa_no_access','This account cannot edit posts.',['status'=>403]);
-        return ['token'=>$this->token($u->ID),'expires_in'=>8*HOUR_IN_SECONDS];
+        return ['token'=>$this->token($u->ID),'expires_in'=>8*HOUR_IN_SECONDS,'name'=>get_bloginfo('name'),'user'=>array_merge(['id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email],$this->caps($u))];
     }
     private function caps($u) { return ['roles'=>array_values((array)$u->roles),'can_publish'=>user_can($u,'publish_posts'),'can_upload'=>user_can($u,'upload_files'),'can_delete'=>user_can($u,'delete_posts'),'can_edit_posts'=>user_can($u,'edit_posts')]; }
     public function site($r) { $u=wp_get_current_user(); return ['name'=>get_bloginfo('name'),'user'=>array_merge(['id'=>$u->ID,'name'=>$u->display_name,'email'=>$u->user_email],$this->caps($u))]; }
