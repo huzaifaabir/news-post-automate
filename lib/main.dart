@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -162,15 +163,15 @@ class _HomeState extends State<Home>{
  ])))))));
 }
 class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
-class _WorkspaceState extends State<Workspace>{
+class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=TextEditingController();
  String notificationStatus='নোটিফিকেশন সেটআপ হচ্ছে…';
- bool notificationEnabled=false,notificationBusy=false,_pushListenersAttached=false;
+ bool notificationEnabled=false,notificationBusy=false,_pushListenersAttached=false,_refreshInProgress=false;\n Timer? _autoRefreshTimer;
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;Set<String> selectedPostIds={};
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);restoreSelectedImage();refresh();_startAutoRefresh();loadProfile();setupPushNotifications();}\n void _startAutoRefresh(){_autoRefreshTimer?.cancel();_autoRefreshTimer=Timer.periodic(const Duration(seconds:10),(_){if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){refresh(silent:true);}});}\n @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed){refresh(silent:true);} }
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openComposer()async{
   final draftKey='news_draft_$pid';Map<String,dynamic>? draft;
@@ -307,7 +308,7 @@ Future<void> setupPushNotifications() async {
    }
   }catch(e){debugPrint('Image recovery failed: $e');}
  }
-@override void dispose(){headline.dispose();subtitle.dispose();imageCaption.dispose();body.dispose();searchController.dispose();super.dispose();}
+@override void dispose(){_autoRefreshTimer?.cancel();WidgetsBinding.instance.removeObserver(this);headline.dispose();subtitle.dispose();imageCaption.dispose();body.dispose();searchController.dispose();super.dispose();}
  Future<void>logout()async{
   final confirm=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
    title:const Text('লগআউট করতে চান?'),
