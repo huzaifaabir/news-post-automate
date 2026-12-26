@@ -104,6 +104,8 @@ async function pollWordPressNotifications(){
   }catch(e){console.error('WordPress notification poll failed for '+portal.siteUrl+':',e.message);}
  }
 }
+// Compatibility response for older WordPress plugin builds; delivery is handled by polling.
+app.post('/api/wordpress/events',(_,res)=>res.status(202).json({ignored:true,mode:'polling'}));
 let polling=false;
 function startNotificationPolling(){
  const run=async()=>{if(polling||mongoose.connection.readyState!==1)return;polling=true;try{await pollWordPressNotifications();}catch(e){console.error('Notification polling error:',e.message);}finally{polling=false;}};
