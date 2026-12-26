@@ -52,11 +52,8 @@ class Api{
 
 String htmlToPlainText(String html) {
   return html
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '
-')
-      .replaceAll(RegExp(r'</(p|div|h[1-6]|li)\s*>', caseSensitive: false), '
-
-')
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'</(p|div|h[1-6]|li)\s*>', caseSensitive: false), '\n\n')
       .replaceAll(RegExp(r'<[^>]*>'), '')
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&#39;', "'")
@@ -64,23 +61,18 @@ String htmlToPlainText(String html) {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&amp;', '&')
-      .replaceAll(RegExp(r'
-{3,}'), '
-
-')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
       .trim();
 }
+
 String plainTextToHtml(String text) {
   String escape(String value) => value
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;');
-  return text.trim().split(RegExp(r'
-\s*
-')).where((p) => p.trim().isNotEmpty)
-      .map((p) => '<p>' + escape(p.trim()).replaceAll('
-', '<br>') + '</p>')
+  return text.trim().split(RegExp(r'\n\s*\n')).where((p) => p.trim().isNotEmpty)
+      .map((p) => '<p>' + escape(p.trim()).replaceAll('\n', '<br>') + '</p>')
       .join();
 }
 String constrainEditorImages(String html) {
