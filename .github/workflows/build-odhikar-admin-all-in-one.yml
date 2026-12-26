@@ -1,10 +1,11 @@
-name: Build Odhikar Admin All-in-One ZIP
+name: Build Odhikar Connector and Notifier ZIPs
 on:
   workflow_dispatch:
   push:
     branches: [fix/pending-notifications-apk-hardening]
     paths:
-      - 'wordpress-plugin/odhikar-admin-all-in-one/**'
+      - 'wordpress-plugin/odhikar-admin-connector/**'
+      - 'wordpress-plugin/odhikar-news-notifier/**'
       - '.github/workflows/build-odhikar-admin-all-in-one.yml'
 jobs:
   package:
@@ -13,16 +14,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate PHP syntax
         run: |
-          find wordpress-plugin/odhikar-admin-all-in-one -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Package plugin
+          find wordpress-plugin/odhikar-admin-connector wordpress-plugin/odhikar-news-notifier -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Package plugins
         run: |
           mkdir -p dist
-          cp -R wordpress-plugin/odhikar-admin-all-in-one dist/odhikar-admin-all-in-one
+          cp -R wordpress-plugin/odhikar-admin-connector dist/odhikar-admin-connector
+          cp -R wordpress-plugin/odhikar-news-notifier dist/odhikar-news-notifier
           cd dist
-          zip -r odhikar-admin-all-in-one.zip odhikar-admin-all-in-one
-          unzip -t odhikar-admin-all-in-one.zip
+          zip -r odhikar-admin-connector.zip odhikar-admin-connector
+          zip -r odhikar-news-notifier.zip odhikar-news-notifier
+          unzip -t odhikar-admin-connector.zip
+          unzip -t odhikar-news-notifier.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: odhikar-admin-all-in-one
-          path: dist/odhikar-admin-all-in-one.zip
+          name: odhikar-two-wordpress-plugins
+          path: |
+            dist/odhikar-admin-connector.zip
+            dist/odhikar-news-notifier.zip
           if-no-files-found: error
