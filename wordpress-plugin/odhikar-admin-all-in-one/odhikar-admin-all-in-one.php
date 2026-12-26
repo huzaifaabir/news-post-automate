@@ -15,6 +15,7 @@ final class Odhikar_Admin_All_In_One {
 
     public static function init() {
         add_action('rest_api_init', [__CLASS__, 'routes']);
+        add_action('transition_post_status', [__CLASS__, 'notify_status_transition'], 10, 3);
     }
 
     public static function routes() {
@@ -22,6 +23,11 @@ final class Odhikar_Admin_All_In_One {
             'methods' => 'POST',
             'callback' => [__CLASS__, 'create_session'],
             'permission_callback' => '__return_true'
+        ]);
+        register_rest_route(self::NS, '/notification-config', [
+            'methods' => 'POST',
+            'callback' => [__CLASS__, 'save_notification_config'],
+            'permission_callback' => [__CLASS__, 'can_access']
         ]);
         register_rest_route(self::NS, '/profile', [
             'methods' => 'GET',
@@ -85,6 +91,41 @@ final class Odhikar_Admin_All_In_One {
         register_rest_route(self::NS, '/users/(?P<id>\\d+)', [
             ['methods' => 'PATCH', 'callback' => [__CLASS__, 'update_user'], 'permission_callback' => [__CLASS__, 'can_manage_users']],
             ['methods' => 'DELETE', 'callback' => [__CLASS__, 'delete_user'], 'permission_callback' => [__CLASS__, 'can_manage_users']]
+        ]);
+    }
+
+    public static function save_notification_config($request) {
+        $user = self::app_user();
+        if (!$user || !user_can($user, 'edit_posts')) return new WP_Error('npa_forbidden', 'Not allowed.', ['status' => 403]);
+        $secret = sanitize_text_field((string) $request->get_param('secret'));
+        if (!preg_match('/^[a-f0-9]{64}$/', $secret)) return new WP_Error('npa_invalid_secret', 'Invalid notification secret.', ['status' => 400]);
+        update_option('npa_notification_secret', $secret, false);
+        return rest_ensure_response(['configured' => true]);
+    }
+
+    public static function notify_status_transition($new_status, $old_status, $post) {
+        if (!$post || $post->post_type !== 'post' || $new_status === $old_status) return;
+        if (!in_array($new_status, ['pending', 'publish'], true)) return;
+        if ($new_status === 'publish' && $old_status !== 'pending') return;
+        $secret = (string) get_option('npa_notification_secret', '');
+        if (!preg_match('/^[a-f0-9]{64}$/', $secret)) return;
+        $event_id = hash('sha256', home_url('/') . '|' . $post->ID . '|' . $new_status . '|' . $post->post_modified_gmt);
+        $payload = [
+            'secret' => $secret,
+            'site_url' => home_url('/'),
+            'event_id' => $event_id,
+            'post_id' => (int) $post->ID,
+            'author_id' => (int) $post->post_author,
+            'title' => get_the_title($post),
+            'status' => $new_status,
+            'old_status' => $old_status,
+            'url' => get_permalink($post)
+        ];
+        wp_remote_post('https://news-post-automate-api.onrender.com/api/wordpress/events', [
+            'timeout' => 8,
+            'blocking' => true,
+            'headers' => ['Content-Type' => 'application/json'],
+            'body' => wp_json_encode($payload)
         ]);
     }
 
