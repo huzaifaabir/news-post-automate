@@ -211,10 +211,6 @@ app.post('/api/portals/:id/posts/bulk',requireDevice,postLimiter,getPortal,async
    if(!remote.ok)throw Error(data.message||'Action failed');
    if(action==='publish'){
     await PublishedPost.findOneAndUpdate({installationId:req.installationId,portalId:req.portal._id,wpPostId:id},{$set:{title:data.title||'',status:'publish',url:data.url||'',publishedAt:new Date()}},{upsert:true,new:true,setDefaultsOnInsert:true});
-    if(Number(data.author_id)>0){
-     const devices=await DeviceToken.find({siteUrl:req.portal.siteUrl,wpUserId:Number(data.author_id)}).select('token');
-     await notifyDevices(devices.map(x=>x.token),{title:'আপনার নিউজ প্রকাশিত হয়েছে',body:data.title||'নিউজ প্রকাশিত হয়েছে',url:data.url||''});
-    }
    }else{
     await PublishedPost.deleteOne({installationId:req.installationId,portalId:req.portal._id,wpPostId:id});
    }
