@@ -71,10 +71,17 @@ async function configureWordPressWebhook(portal,session){
 
 app.post('/api/wordpress/events',async(req,res,next)=>{try{
  const siteUrl=new URL(String(req.body.site_url||'')).origin;
- const portal=await Portal.findOne({siteUrl,platform:'wordpress',notificationSecretHash:{$ne:''}});
+ const portals=await Portal.find({siteUrl,platform:'wordpress'}).select('notificationSecretHash');
  const supplied=String(req.body.secret||'');
  const digest=crypto.createHash('sha256').update(supplied).digest('hex');
- if(!portal||supplied.length!==64||!crypto.timingSafeEqual(Buffer.from(digest),Buffer.from(portal.notificationSecretHash)))return res.status(401).json({error:'Unauthorized'});
+ const digestBuffer=Buffer.from(digest,'hex');
+ const authorized=portals.some(portal=>{
+  const stored=String(portal.notificationSecretHash||'');
+  if(!/^[a-f0-9]{64}$/.test(stored))return false;
+  const storedBuffer=Buffer.from(stored,'hex');
+  return storedBuffer.length===digestBuffer.length&&crypto.timingSafeEqual(digestBuffer,storedBuffer);
+ });
+ if(supplied.length!==64||!authorized)return res.status(401).json({error:'Unauthorized'});
  const eventId=String(req.body.event_id||'');
  if(!/^[a-f0-9]{64}$/.test(eventId))return res.status(400).json({error:'Invalid event id'});
  const status=String(req.body.status||''),authorId=Number(req.body.author_id),title=String(req.body.title||'').slice(0,180),url=String(req.body.url||'');
