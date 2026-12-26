@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) exit;
 
 final class Odhikar_Admin_Connector_150 {
     const NS = 'npa/v1';
-    const VERSION = '1.5.0';
+    const VERSION = '1.5.2';
     public function __construct() { add_action('rest_api_init', [$this, 'routes']); }
     private function secret() { return wp_salt('auth'); }
     private function token($uid) {
