@@ -104,6 +104,68 @@ app.post('/api/portals/:id/posts/inline-image',requireDevice,getPortal,upload.si
 app.get('/api/portals/:id/profile',requireDevice,getPortal,async(req,res,next)=>{try{if(req.portal.platform!=='wordpress')return res.status(400).json({error:'Profile settings are only available for WordPress accounts.'});const session=await portalLogin(req.portal);const r=await fetch(new URL('/wp-json/npa/v1/profile',session.site),{headers:session.headers,signal:AbortSignal.timeout(20000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Profile load failed');res.json({profile:data});}catch(e){next(e);}});
 app.put('/api/portals/:id/profile',requireDevice,getPortal,async(req,res,next)=>{try{if(req.portal.platform!=='wordpress')return res.status(400).json({error:'Profile settings are only available for WordPress accounts.'});const session=await portalLogin(req.portal);const payload={first_name:String(req.body.first_name||''),last_name:String(req.body.last_name||''),display_name:String(req.body.display_name||''),new_password:String(req.body.new_password||''),avatar_id:Number(req.body.avatar_id||0)};const r=await fetch(new URL('/wp-json/npa/v1/profile',session.site),{method:'PUT',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Profile update failed');if(payload.new_password){req.portal.credential=encryptSecret(payload.new_password);await req.portal.save();}res.json({profile:data});}catch(e){next(e);}});
 app.get('/api/portals/:id/categories',requireDevice,getPortal,async(req,res,next)=>{try{const s=await portalLogin(req.portal);const r=await fetch(new URL(req.portal.platform==='wordpress'?'/wp-json/npa/v1/categories':'/api/admin/categories',s.site),{headers:s.headers,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Website category list পাওয়া যায়নি।');res.json({categories:(await r.json()).filter(x=>x.active!==false).map(x=>({id:x.id||x._id,name:x.name,parent:x.parent||0}))});}catch(e){next(e);}});
+app.get('/api/portals/:id/users',requireDevice,getPortal,async(req,res,next)=>{try{
+ if(req.portal.platform!=='wordpress')return res.status(400).json({error:'User Access শুধু WordPress-এর জন্য।'});
+ const session=await portalLogin(req.portal);
+ const remote=await fetch(new URL('/wp-json/npa/v1/users',session.site),{headers:session.headers,signal:AbortSignal.timeout(25000)});
+ const data=await remote.json().catch(()=>({}));
+ if(!remote.ok)throw Error(data.message||'WordPress User list পাওয়া যায়নি।');
+ res.json({users:data.users||[]});
+}catch(e){next(e);}});
+app.post('/api/portals/:id/users',requireDevice,getPortal,async(req,res,next)=>{try{
+ if(req.portal.platform!=='wordpress')return res.status(400).json({error:'User Access শুধু WordPress-এর জন্য।'});
+ const session=await portalLogin(req.portal);
+ const remote=await fetch(new URL('/wp-json/npa/v1/users',session.site),{method:'POST',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify(req.body||{}),signal:AbortSignal.timeout(25000)});
+ const data=await remote.json().catch(()=>({}));
+ if(!remote.ok)throw Error(data.message||'WordPress User তৈরি করা যায়নি।');
+ res.status(201).json(data);
+}catch(e){next(e);}});
+app.patch('/api/portals/:id/users/:userId',requireDevice,getPortal,async(req,res,next)=>{try{
+ if(req.portal.platform!=='wordpress')return res.status(400).json({error:'User Access শুধু WordPress-এর জন্য।'});
+ const session=await portalLogin(req.portal);
+ const remote=await fetch(new URL('/wp-json/npa/v1/users/'+encodeURIComponent(req.params.userId),session.site),{method:'PATCH',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify(req.body||{}),signal:AbortSignal.timeout(25000)});
+ const data=await remote.json().catch(()=>({}));
+ if(!remote.ok)throw Error(data.message||'WordPress User আপডেট করা যায়নি।');
+ res.json(data);
+}catch(e){next(e);}});
+app.delete('/api/portals/:id/users/:userId',requireDevice,getPortal,async(req,res,next)=>{try{
+ if(req.portal.platform!=='wordpress')return res.status(400).json({error:'User Access শুধু WordPress-এর জন্য।'});
+ const session=await portalLogin(req.portal);
+ const remote=await fetch(new URL('/wp-json/npa/v1/users/'+encodeURIComponent(req.params.userId),session.site),{method:'DELETE',headers:session.headers,signal:AbortSignal.timeout(25000)});
+ const data=await remote.json().catch(()=>({}));
+ if(!remote.ok)throw Error(data.message||'WordPress User Delete করা যায়নি।');
+ res.json(data);
+}catch(e){next(e);}});
+
+app.post('/api/portals/:id/posts/bulk',requireDevice,postLimiter,getPortal,async(req,res,next)=>{try{
+ const action=String(req.body.action||''),ids=Array.isArray(req.body.ids)?[...new Set(req.body.ids.map(x=>String(x)))]:[];
+ if(!['publish','delete'].includes(action)||!ids.length||ids.length>100)return res.status(400).json({error:'Bulk action বা নির্বাচিত নিউজ সঠিক নয়।'});
+ const session=await portalLogin(req.portal);
+ if(action==='publish'&&!session.canPublish)return res.status(403).json({error:'এই অ্যাকাউন্টের Publish permission নেই।'});
+ if(action==='delete'&&!session.canDelete)return res.status(403).json({error:'এই অ্যাকাউন্টের Delete permission নেই।'});
+ const results=[];
+ for(const id of ids){
+  try{
+   const numeric=Number(id);if(!Number.isInteger(numeric)||numeric<1)throw Error('ভুল News ID');
+   const endpoint=new URL('/wp-json/npa/v1/posts/'+numeric+(action==='publish'?'/publish':''),session.site);
+   const remote=await fetch(endpoint,{method:action==='publish'?'POST':'DELETE',headers:session.headers,signal:AbortSignal.timeout(25000)});
+   const data=await remote.json().catch(()=>({}));
+   if(!remote.ok)throw Error(data.message||'Action failed');
+   if(action==='publish'){
+    await PublishedPost.findOneAndUpdate({installationId:req.installationId,portalId:req.portal._id,wpPostId:id},{$set:{title:data.title||'',status:'publish',url:data.url||'',publishedAt:new Date()}},{upsert:true,new:true,setDefaultsOnInsert:true});
+    if(Number(data.author_id)>0){
+     const devices=await DeviceToken.find({siteUrl:req.portal.siteUrl,wpUserId:Number(data.author_id)}).select('token');
+     await notifyDevices(devices.map(x=>x.token),{title:'আপনার নিউজ প্রকাশিত হয়েছে',body:data.title||'নিউজ প্রকাশিত হয়েছে',url:data.url||''});
+    }
+   }else{
+    await PublishedPost.deleteOne({installationId:req.installationId,portalId:req.portal._id,wpPostId:id});
+   }
+   results.push({id,success:true});
+  }catch(e){results.push({id,success:false,error:e.message});}
+ }
+ res.json({action,results,successCount:results.filter(x=>x.success).length,failedCount:results.filter(x=>!x.success).length});
+}catch(e){next(e);}});
+
 app.get('/api/portals/:id/posts',requireDevice,getPortal,async(req,res,next)=>{try{
  const session=await portalLogin(req.portal);
  const remote=await fetch(new URL('/wp-json/npa/v1/posts',session.site),{headers:session.headers,signal:AbortSignal.timeout(25000)});
@@ -159,5 +221,5 @@ if(req.portal.platform!=='wordpress'){
 const title=String(req.body.title||'').trim(),subtitle=String(req.body.subtitle||'').trim(),content=String(req.body.content||'').trim(),categoryId=Number(req.body.categoryId||0);if(!title||!content)return res.status(400).json({error:'Headline ও বিস্তারিত সংবাদ আবশ্যক।'});const s=await portalLogin(req.portal);let media=null;if(req.file){if(!s.canUpload)return res.status(403).json({error:'এই WordPress অ্যাকাউন্টের upload_files permission নেই। ছবি ছাড়া নিউজ পাঠাতে পারবেন, অথবা ছবি আপলোডের permission দিন।'});const fd=new FormData();fd.append('image',new Blob([req.file.buffer],{type:req.file.mimetype}),req.file.originalname||'news-image.jpg');fd.append('caption',String(req.body.imageCaption||''));const mr=await fetch(new URL('/wp-json/npa/v1/media',s.site),{method:'POST',headers:s.headers,body:fd,signal:AbortSignal.timeout(40000)});const uploaded=await mr.json();if(!mr.ok||!uploaded.id){const missing=uploaded.code==='rest_no_route'||/No route was found matching/i.test(uploaded.message||'');throw Error(missing?'Odhikar Admin Connector পুরোনো বা নিষ্ক্রিয়। WordPress Dashboard → Plugins থেকে Connector 1.4.5 ইনস্টল/Activate করুন।':'WordPress Media Library-তে ছবি আপলোড ব্যর্থ হয়েছে। '+(uploaded.message||'নিউজ Submit করা হয়নি।'));}media=uploaded;}const safeSubtitle=subtitle.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));const payload={title,content:(subtitle?'<p><strong>'+safeSubtitle+'</strong></p>':'')+content,category_id:categoryId||0,...(media?{featured_media:media.id}:{})};const pr=await fetch(new URL('/wp-json/npa/v1/posts',s.site),{method:'POST',headers:{...s.headers,'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(35000)});const result=await pr.json();if(!pr.ok){const missing=result.code==='rest_no_route'||/No route was found matching/i.test(result.message||'');throw Error(missing?'Odhikar Admin Connector পুরোনো বা নিষ্ক্রিয়। WordPress Dashboard → Plugins থেকে Connector 1.4.5 ইনস্টল/Activate করুন, তারপর অ্যাপে আবার চেষ্টা করুন.':(result.message||'WordPress post create failed'));}const categoryName='';const post=await PublishedPost.create({installationId:req.installationId,portalId:req.portal._id,wpPostId:result.id,title,status:result.status,url:result.url||result.link||'',categoryId:categoryId||null,categoryName,hasImage:!!media,publishedAt:result.status==='publish'?new Date():null});let notification=null;if(result.status==='pending'){const devices=await DeviceToken.find({siteUrl:req.portal.siteUrl,canApprove:true}).select('token');notification=await notifyDevices(devices.map(x=>x.token),{title:'নতুন নিউজ অনুমোদনের অপেক্ষায়',body:title,url:result.url||''});if(notification.invalidTokens?.length)await DeviceToken.deleteMany({token:{$in:notification.invalidTokens}});console.log('Pending news notification delivery:',JSON.stringify({siteUrl:req.portal.siteUrl,registeredAdminDevices:devices.length,successCount:notification.successCount,failureCount:notification.failureCount,error:notification.error||null}));}res.status(201).json({post:{id:post.wpPostId,title:post.title,status:post.status,url:post.url,hasImage:!!media,date:new Date().toISOString()},notification:notification?{registeredDevices:notification.successCount+notification.failureCount,delivered:notification.successCount,failed:notification.failureCount,error:notification.error||null}:null,canPublish:s.canPublish,roles:s.roles});}catch(e){next(e);}});
 app.delete('/api/portals/:id/posts/:postId',requireDevice,getPortal,async(req,res,next)=>{try{const s=await portalLogin(req.portal);if(!s.canDelete)return res.status(403).json({error:'এই অ্যাকাউন্টের Delete permission নেই।'});const id=req.params.postId;if(req.portal.platform==='wordpress'){const n=Number(id);if(!Number.isInteger(n)||n<1)return res.status(400).json({error:'ভুল পোস্ট ID।'});const r=await fetch(new URL('/wp-json/npa/v1/posts/'+n,s.site),{method:'DELETE',headers:s.headers,signal:AbortSignal.timeout(25000)});if(!r.ok)return res.status(400).json({error:'WordPress পোস্ট Delete করা যায়নি।'});}else{const r=await fetch(new URL('/api/admin/news/'+encodeURIComponent(id),s.site),{method:'DELETE',headers:s.headers,signal:AbortSignal.timeout(25000)});if(!r.ok)return res.status(400).json({error:'Khela.tv নিউজ Delete করা যায়নি।'});}await PublishedPost.deleteOne({installationId:req.installationId,portalId:req.portal._id,wpPostId:id});res.json({deleted:true});}catch(e){next(e);}});
 app.use((e,req,res,next)=>{console.error(e);if(e instanceof multer.MulterError)return res.status(400).json({error:e.code==='LIMIT_FILE_SIZE'?'ছবির সাইজ ৮ MB-এর বেশি হতে পারবে না।':'ছবি আপলোড করা যায়নি।'});res.status(500).json({error:e.message||'সার্ভারে সমস্যা হয়েছে। পরে চেষ্টা করুন।'});});
-async function start(){config();await mongoose.connect(process.env.MONGODB_URI,{serverSelectionTimeoutMS:10000});await Portal.updateMany({installationId:{$exists:true},adminEmailLower:{$exists:false}},[{$set:{adminEmailLower:{$toLower:'$adminEmail'}}}]);await Portal.syncIndexes();await PublishedPost.syncIndexes();app.listen(port,'0.0.0.0',()=>console.log('API listening on '+port));}
+async function start(){config();await mongoose.connect(process.env.MONGODB_URI,{serverSelectionTimeoutMS:10000});await Portal.updateMany({installationId:{$exists:true},adminEmailLower:{$exists:false}},[{$set:{adminEmailLower:{$toLower:'$adminEmail'}}}]);await Portal.syncIndexes();await PublishedPost.syncIndexes();await DeviceToken.syncIndexes();app.listen(port,'0.0.0.0',()=>console.log('API listening on '+port));}
 start().catch(e=>{console.error('Backend startup failed:',e.message);process.exit(1);});
