@@ -5,7 +5,7 @@ const portalSchema=new mongoose.Schema({
   platform:{type:String,enum:['wordpress','nodejs','reactjs'],default:'wordpress'},
   adminEmail:{type:String,required:true},adminEmailLower:{type:String,required:true,lowercase:true},
   credential:{iv:{type:String,required:true},tag:{type:String,required:true},data:{type:String,required:true}},
-  connectionStatus:{type:String,enum:['unverified','connected','failed'],default:'unverified'},
+  connectionStatus:{type:String,enum:['unverified','connected','failed'],default:'unverified'},notificationSecretHash:{type:String,default:''},
   canEditPosts:{type:Boolean,default:false},canPublishPosts:{type:Boolean,default:false},canUploadFiles:{type:Boolean,default:false},roles:{type:[String],default:[]},lastCheckedAt:{type:Date,default:null}
 },{timestamps:true});
 portalSchema.index({installationId:1,siteUrl:1,adminEmailLower:1,scopeVersion:1},{unique:true,partialFilterExpression:{scopeVersion:2}});
