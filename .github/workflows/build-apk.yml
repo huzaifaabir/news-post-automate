@@ -66,6 +66,24 @@ jobs:
           PY
           test -f android/app/google-services.json
 
+      - name: Install Android NDK with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VERSION="28.2.13676358"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for attempt in 1 2 3; do
+            echo "Installing NDK $NDK_VERSION (attempt $attempt/3)"
+            if yes | "$SDKMANAGER" --install "ndk;$NDK_VERSION" --channel=0; then
+              test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+              exit 0
+            fi
+            rm -rf "$ANDROID_HOME/ndk/$NDK_VERSION" "$ANDROID_HOME/.temp"
+            sleep 10
+          done
+          echo "NDK installation failed after 3 attempts"
+          exit 1
+
       - name: Apply AGP 9 compatibility workaround for html_editor_enhanced
         run: |
           echo 'android.r8.proguardAndroidTxt.disallowed=false' >> android/gradle.properties
