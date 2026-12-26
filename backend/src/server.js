@@ -64,9 +64,7 @@ async function verify({site,slug,email,password,platform}){if(platform!=='wordpr
 async function getPortal(req,res,next){try{const p=await Portal.findOne({_id:req.params.id,installationId:req.installationId});if(!p)return res.status(404).json({error:'Automation পাওয়া যায়নি।'});if(!['wordpress','nodejs','reactjs'].includes(p.platform))return res.status(400).json({error:'Unsupported platform'});req.portal=p;next();}catch(e){next(e);}}
 async function configureWordPressWebhook(portal,session){
  if(portal.platform!=='wordpress')return;
- if(!portal.notificationSecretHash){const secret=crypto.randomBytes(32).toString('hex');portal.notificationSecretHash=crypto.createHash('sha256').update(secret).digest('hex');await portal.save();portal._notificationSecret=secret;}
- const secret=portal._notificationSecret;
- if(!secret)return;
+ let secret;if(!portal.notificationSecretHash||!portal.notificationSecret?.data){secret=crypto.randomBytes(32).toString('hex');portal.notificationSecretHash=crypto.createHash('sha256').update(secret).digest('hex');portal.notificationSecret=encryptSecret(secret);await portal.save();}else{secret=decryptSecret(portal.notificationSecret);}
  const r=await fetch(new URL('/wp-json/npa/v1/notification-config',session.site),{method:'POST',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify({secret}),signal:AbortSignal.timeout(12000)});
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.message||'WordPress notification webhook configuration failed. Update Odhikar Admin All-in-One plugin.');}
 }
