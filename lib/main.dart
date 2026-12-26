@@ -272,7 +272,7 @@ Future<void> setupPushNotifications() async {
    if(!_pushListenersAttached){
     _pushListenersAttached=true;
     messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
-    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';const details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true);await localNotifications.show(message.hashCode,title,messageBody,const NotificationDetails(android:details));});
+    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';final sound=(await store.read(key:'notification_sound'))!='false';final vibration=(await store.read(key:'notification_vibration'))!='false';final details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:sound,enableVibration:vibration);await localNotifications.show(message.hashCode,title,messageBody,NotificationDetails(android:details));});
     FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
     final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
    }
@@ -692,43 +692,65 @@ class _AvatarCropDialogState extends State<AvatarCropDialog>{
  );
 }
 
-class SettingsPage extends StatelessWidget{
+class SettingsPage extends StatefulWidget{
  final String pid;const SettingsPage({super.key,required this.pid});
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('সেটিংস')),body:ListView(padding:const EdgeInsets.all(16),children:[
-  Card(child:ListTile(leading:const Icon(Icons.notifications_active_outlined,color:accent),title:const Text('Notification Diagnostics',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('FCM Token, Permission ও Backend Registration পরীক্ষা করুন'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>NotificationDiagnosticsPage(pid:pid))))),
-  Card(child:ListTile(leading:const Icon(Icons.notifications_outlined,color:accent),title:const Text('Notification Permission'),subtitle:const Text('ফোনে Odhikar Admin-এর নোটিফিকেশন অনুমতি পরীক্ষা করুন'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>NotificationDiagnosticsPage(pid:pid))))),
-  const SizedBox(height:12),
-  const ListTile(leading:Icon(Icons.info_outline,color:muted),title:Text('অ্যাপ তথ্য'),subtitle:Text('Odhikar Admin • News Desk'))
+ @override State<SettingsPage>createState()=>_SettingsPageState();
+}
+class _SettingsPageState extends State<SettingsPage>{
+ bool sound=true,vibration=true,loading=true,loggingOut=false;
+ @override void initState(){super.initState();loadPreferences();}
+ Future<void>loadPreferences()async{
+  final values=await Future.wait([store.read(key:'notification_sound'),store.read(key:'notification_vibration')]);
+  if(!mounted)return;
+  setState(()=>{sound:values[0]!='false',vibration:values[1]!='false',loading:false});
+ }
+ Future<void>setSound(bool value)async{setState(()=>sound=value);await store.write(key:'notification_sound',value:value.toString());}
+ Future<void>setVibration(bool value)async{setState(()=>vibration=value);await store.write(key:'notification_vibration',value:value.toString());}
+ Future<void>logout()async{
+  final confirm=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('লগআউট করতে চান?'),content:const Text('আপনি কি এই অ্যাকাউন্ট থেকে লগআউট করতে নিশ্চিত?'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('না')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('হ্যাঁ, লগআউট'))]));
+  if(confirm!=true||!mounted)return;
+  setState(()=>loggingOut=true);
+  try{await Api.call('/api/portals/${widget.pid}/device-token',method:'DELETE').timeout(const Duration(seconds:5));}catch(_){}
+  await store.delete(key:'active_portal');
+  if(!mounted)return;
+  Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const Home()),(route)=>false);
+ }
+ Widget section(String title)=>Padding(padding:const EdgeInsets.fromLTRB(4,18,4,8),child:Text(title,style:const TextStyle(color:muted,fontSize:12,fontWeight:FontWeight.w800,letterSpacing:.5)));
+ Widget item({required IconData icon,required String title,required String subtitle,required VoidCallback onTap})=>Card(child:ListTile(leading:Icon(icon,color:accent),title:Text(title,style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text(subtitle),trailing:const Icon(Icons.chevron_right),onTap:onTap));
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('সেটিংস')),body:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,24),children:[
+  section('ACCOUNT'),
+  item(icon:Icons.person_outline,title:'Profile',subtitle:'আপনার প্রোফাইল তথ্য ও ছবি',onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>ProfilePage(pid:widget.pid)))),
+  item(icon:Icons.lock_outline,title:'Security',subtitle:'অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন',onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>PasswordChangePage(pid:widget.pid)))),
+  section('NOTIFICATIONS'),
+  Card(child:Column(children:[
+   SwitchListTile.secondary(value:sound,onChanged:loading?null:setSound,secondary:const Icon(Icons.volume_up_outlined,color:accent),title:const Text('Sound',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের শব্দ চালু বা বন্ধ করুন')),
+   const Divider(height:1,indent:16,endIndent:16),
+   SwitchListTile.secondary(value:vibration,onChanged:loading?null:setVibration,secondary:const Icon(Icons.vibration,color:accent),title:const Text('Vibration',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের ভাইব্রেশন চালু বা বন্ধ করুন')),
+  ])),
+  const SizedBox(height:24),
+  SizedBox(height:52,child:OutlinedButton.icon(onPressed:loggingOut?null:logout,icon:loggingOut?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.logout_rounded,color:Colors.red),label:Text(loggingOut?'লগআউট হচ্ছে...':'লগআউট',style:const TextStyle(color:Colors.red,fontWeight:FontWeight.w700)),style:OutlinedButton.styleFrom(side:const BorderSide(color:Color(0xFFFFD6D6))))),
  ]));
 }
-class NotificationDiagnosticsPage extends StatefulWidget{
- final String pid;const NotificationDiagnosticsPage({super.key,required this.pid});
- @override State<NotificationDiagnosticsPage>createState()=>_NotificationDiagnosticsPageState();
+class PasswordChangePage extends StatefulWidget{
+ final String pid;const PasswordChangePage({super.key,required this.pid});
+ @override State<PasswordChangePage>createState()=>_PasswordChangePageState();
 }
-class _NotificationDiagnosticsPageState extends State<NotificationDiagnosticsPage>{
- bool checking=false;String permissionStatus='পরীক্ষা করা হয়নি',tokenStatus='পরীক্ষা করা হয়নি',backendStatus='পরীক্ষা করা হয়নি';String?error;
- @override void initState(){super.initState();check();}
- Future<void>check()async{
-  if(checking)return;setState((){checking=true;error=null;permissionStatus='পরীক্ষা চলছে';tokenStatus='পরীক্ষা চলছে';backendStatus='পরীক্ষা চলছে';});
-  try{
-   final settings=await FirebaseMessaging.instance.getNotificationSettings();
-   permissionStatus=settings.authorizationStatus==AuthorizationStatus.authorized?'অনুমতি চালু':settings.authorizationStatus==AuthorizationStatus.provisional?'সীমিত অনুমতি':settings.authorizationStatus==AuthorizationStatus.denied?'অনুমতি বন্ধ':'অনুমতি এখনো নির্ধারিত নয়';
-   final token=await FirebaseMessaging.instance.getToken();
-   if(token==null||token.isEmpty){tokenStatus='FCM Token পাওয়া যায়নি';backendStatus='নিবন্ধন করা যায়নি';}
-   else{
-    tokenStatus='FCM Token পাওয়া গেছে';
-    final result=await Api.call('/api/portals/${widget.pid}/device-token',method:'POST',body:{'token':token});
-    backendStatus=result['registered']==true?'Backend-এ নিবন্ধিত':'Backend নিবন্ধন নিশ্চিত হয়নি';
-   }
-  }catch(e){error=e.toString().replaceFirst('Exception: ','');if(tokenStatus=='পরীক্ষা চলছে')tokenStatus='পরীক্ষা ব্যর্থ';if(backendStatus=='পরীক্ষা চলছে')backendStatus='নিবন্ধন ব্যর্থ';}
-  if(mounted)setState(()=>checking=false);
+class _PasswordChangePageState extends State<PasswordChangePage>{
+ final password=TextEditingController(),confirm=TextEditingController();bool hide=true,saving=false;
+ @override void dispose(){password.dispose();confirm.dispose();super.dispose();}
+ Future<void>save()async{
+  if(password.text.length<8){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।')));return;}
+  if(password.text!=confirm.text){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('দুটি পাসওয়ার্ড মিলছে না।')));return;}
+  setState(()=>saving=true);
+  try{await Api.call('/api/portals/${widget.pid}/profile',method:'PUT',body:{'new_password':password.text});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('পাসওয়ার্ড পরিবর্তন হয়েছে।')));Navigator.pop(context);}}
+  catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+  finally{if(mounted)setState(()=>saving=false);}
  }
- Widget statusTile(String title,String value,IconData icon)=>ListTile(contentPadding:EdgeInsets.zero,leading:Icon(icon,color:value.contains('চালু')||value.contains('পাওয়া গেছে')||value.contains('নিবন্ধিত')?Colors.green:muted),title:Text(title,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(value));
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Notification Diagnostics')),body:ListView(padding:const EdgeInsets.all(20),children:[
-  const Text('নোটিফিকেশন সংযোগ পরীক্ষা',style:TextStyle(fontSize:19,fontWeight:FontWeight.w800)),const SizedBox(height:6),const Text('এখানে Token বা গোপন তথ্য দেখানো হবে না; শুধু সংযোগের অবস্থা দেখানো হবে।',style:TextStyle(color:muted)),const SizedBox(height:18),
-  Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:Column(children:[statusTile('Notification Permission',permissionStatus,Icons.notifications_active_outlined),const Divider(height:1),statusTile('Firebase FCM Token',tokenStatus,Icons.vpn_key_outlined),const Divider(height:1),statusTile('Backend Registration',backendStatus,Icons.cloud_done_outlined)]))),
-  if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:const TextStyle(color:Colors.red))),
-  const SizedBox(height:18),SizedBox(height:50,child:FilledButton.icon(onPressed:checking?null:check,icon:checking?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.refresh),label:Text(checking?'পরীক্ষা চলছে...':'আবার পরীক্ষা করুন')))
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Security')),body:ListView(padding:const EdgeInsets.all(20),children:[
+  const Text('পাসওয়ার্ড পরিবর্তন',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),const SizedBox(height:8),const Text('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।',style:TextStyle(color:muted)),const SizedBox(height:20),
+  TextField(controller:password,obscureText:hide,decoration:InputDecoration(labelText:'নতুন পাসওয়ার্ড',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),
+  const SizedBox(height:14),TextField(controller:confirm,obscureText:hide,decoration:const InputDecoration(labelText:'নতুন পাসওয়ার্ড নিশ্চিত করুন')),
+  const SizedBox(height:24),SizedBox(height:52,child:FilledButton(onPressed:saving?null:save,child:saving?const CircularProgressIndicator(color:Colors.white):const Text('পাসওয়ার্ড পরিবর্তন করুন')))
  ]));
 }
 class ProfilePage extends StatefulWidget{final String pid;const ProfilePage({super.key,required this.pid});@override State<ProfilePage>createState()=>_ProfilePageState();}
@@ -742,7 +764,7 @@ class _ProfilePageState extends State<ProfilePage>{
   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const Home()),(route)=>false);
  }
 
- Map<String,dynamic> data={};final first=TextEditingController(),last=TextEditingController(),password=TextEditingController();String?display;File?avatar;bool loading=true,saving=false,hide=true;List<String>options=[];
+ Map<String,dynamic> data={};final first=TextEditingController(),last=TextEditingController();String?display;File?avatar;bool loading=true,saving=false;List<String>options=[];
  @override void initState(){super.initState();load();}
  Future<void>load()async{try{final r=await Api.call('/api/portals/${widget.pid}/profile');data=Map<String,dynamic>.from(r['profile']??{});first.text=(data['first_name']??'').toString();last.text=(data['last_name']??'').toString();options=(data['display_name_options'] as List? ?? const []).map((x)=>x.toString()).toSet().toList();display=(data['display_name']??(options.isNotEmpty?options.first:'')).toString();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>loading=false);}
  Future<void>pickAvatar()async{
@@ -753,13 +775,13 @@ class _ProfilePageState extends State<ProfilePage>{
    if(cropped!=null&&await cropped.exists()&&mounted)setState(()=>avatar=cropped);
   }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ছবি নির্বাচন করা যায়নি: $e')));}
  }
- Future<void>save()async{if(display==null||display!.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Display name নির্বাচন করুন।')));return;}if(password.text.isNotEmpty&&password.text.length<8){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।')));return;}setState(()=>saving=true);try{int avatarId=0;if(avatar!=null){final up=await Api.upload('/api/portals/${widget.pid}/profile/avatar',{},avatar!);avatarId=int.tryParse((up['avatar_id']??0).toString())??0;}await Api.call('/api/portals/${widget.pid}/profile',method:'PUT',body:{'first_name':first.text.trim(),'last_name':last.text.trim(),'display_name':display,'new_password':password.text,'avatar_id':avatarId});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('প্রোফাইল আপডেট হয়েছে।')));Navigator.pop(context);}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>saving=false);}}
- @override void dispose(){first.dispose();last.dispose();password.dispose();super.dispose();}
+ Future<void>save()async{if(display==null||display!.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Display name নির্বাচন করুন।')));return;}setState(()=>saving=true);try{int avatarId=0;if(avatar!=null){final up=await Api.upload('/api/portals/${widget.pid}/profile/avatar',{},avatar!);avatarId=int.tryParse((up['avatar_id']??0).toString())??0;}await Api.call('/api/portals/${widget.pid}/profile',method:'PUT',body:{'first_name':first.text.trim(),'last_name':last.text.trim(),'display_name':display,'avatar_id':avatarId});if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('প্রোফাইল আপডেট হয়েছে।')));Navigator.pop(context);}}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>saving=false);}}
+ @override void dispose(){first.dispose();last.dispose();super.dispose();}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('প্রোফাইল')),body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(20),children:[
  Center(child:GestureDetector(onTap:pickAvatar,child:CircleAvatar(radius:48,backgroundColor:accent,backgroundImage:avatar!=null?FileImage(avatar!):(data['avatar_url']??'').toString().startsWith('http')?NetworkImage(data['avatar_url'].toString()):null,child:avatar==null&&(data['avatar_url']??'').toString().isEmpty?const Icon(Icons.add_a_photo,size:32,color:Colors.white):null))),const SizedBox(height:8),const Center(child:Text('WordPress অ্যাকাউন্টের সঙ্গে সংযুক্ত প্রোফাইল')),if((data['email']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:5),child:Center(child:Text(data['email'].toString(),style:const TextStyle(color:muted)))),const SizedBox(height:8),const Center(child:Text('প্রোফাইল ছবি পরিবর্তন করতে ছবিতে চাপ দিন')),const SizedBox(height:22),
  TextField(controller:first,decoration:const InputDecoration(labelText:'First Name')),const SizedBox(height:12),TextField(controller:last,decoration:const InputDecoration(labelText:'Last Name')),const SizedBox(height:12),
  DropdownButtonFormField<String>(value:display,decoration:const InputDecoration(labelText:'Display name publicly as'),items:options.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>display=v)),const SizedBox(height:20),
- const Text('New Password',style:TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),TextField(controller:password,obscureText:hide,decoration:InputDecoration(hintText:'নতুন পাসওয়ার্ড (ঐচ্ছিক)',suffixIcon:IconButton(onPressed:()=>setState(()=>hide=!hide),icon:Icon(hide?Icons.visibility:Icons.visibility_off)))),const SizedBox(height:22),
- SizedBox(height:52,child:FilledButton(onPressed:saving?null:save,child:saving?const CircularProgressIndicator(color:Colors.white):const Text('পরিবর্তন সংরক্ষণ'))),const SizedBox(height:28),const Divider(),const SizedBox(height:12),SizedBox(height:50,child:OutlinedButton.icon(onPressed:saving?null:logout,icon:const Icon(Icons.logout_rounded,color:Colors.red),label:const Text('লগআউট',style:TextStyle(color:Colors.red)),style:OutlinedButton.styleFrom(side:const BorderSide(color:Color(0xFFFFD6D6))))),const SizedBox(height:16)
+ const SizedBox(height:22),
+ SizedBox(height:52,child:FilledButton(onPressed:saving?null:save,child:saving?const CircularProgressIndicator(color:Colors.white):const Text('পরিবর্তন সংরক্ষণ')))
  ]));
 }
