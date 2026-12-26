@@ -15,17 +15,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Validate PHP syntax
-        run: php -l wordpress-plugin/news-post-automate/news-post-automate.php
+        run: php -l wordpress-plugin/odhikar-admin-all-in-one/odhikar-admin-all-in-one.php
       - name: Build installable plugin ZIP
         run: |
           mkdir -p dist
-          cp -R wordpress-plugin/news-post-automate dist/news-post-automate
+          cp -R wordpress-plugin/odhikar-admin-all-in-one dist/odhikar-admin-all-in-one
           cd dist
-          zip -r odhikar-admin-connector.zip news-post-automate
+          zip -r odhikar-admin-all-in-one.zip odhikar-admin-all-in-one
           unzip -l odhikar-admin-connector.zip
       - name: Upload plugin ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: odhikar-admin-connector
-          path: dist/odhikar-admin-connector.zip
+          name: odhikar-admin-all-in-one
+          path: dist/odhikar-admin-all-in-one.zip
           if-no-files-found: error
