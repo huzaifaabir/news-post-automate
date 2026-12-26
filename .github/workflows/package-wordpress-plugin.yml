@@ -22,7 +22,7 @@ jobs:
           cp -R wordpress-plugin/odhikar-admin-all-in-one dist/odhikar-admin-all-in-one
           cd dist
           zip -r odhikar-admin-all-in-one.zip odhikar-admin-all-in-one
-          unzip -l odhikar-admin-connector.zip
+          unzip -l odhikar-admin-all-in-one.zip
       - name: Upload plugin ZIP
         uses: actions/upload-artifact@v4
         with:
