@@ -480,7 +480,7 @@ Future<void>editPost(Map<String,dynamic>p)async{
   List<Map<String,dynamic>> get filteredPosts=>posts.where((raw)=>raw is Map&&(selectedFilter=='all'||raw['status']==selectedFilter)&&matchesSearch(Map<String,dynamic>.from(raw))).map((raw)=>Map<String,dynamic>.from(raw)).toList();
   void selectAllVisible(){setState(()=>selectedPostIds=filteredPosts.map((p)=>p['id'].toString()).toSet());}
   Future<void>bulkAction(String action)async{
-   final chosen=filteredPosts.where((p)=>selectedPostIds.contains(p['id'].toString())).toList();if(chosen.isEmpty)return;
+   final selected=filteredPosts.where((p)=>selectedPostIds.contains(p['id'].toString())).toList();final chosen=action=='publish'?selected.where((p)=>p['status']=='pending'||p['status']=='draft').toList():selected;if(chosen.isEmpty)return;
    final label=action=='publish'?'প্রকাশ':'Delete';
    final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:Text('${chosen.length}টি নিউজ $label করবেন?'),content:Text(action=='publish'?'নির্বাচিত Pending/Draft নিউজগুলো Publish করা হবে।':'নির্বাচিত নিউজগুলো Trash-এ পাঠানো হবে।'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:Text('হ্যাঁ, $label করুন'))]));
    if(ok!=true)return;
