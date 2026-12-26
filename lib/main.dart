@@ -52,8 +52,11 @@ class Api{
 
 String htmlToPlainText(String html) {
   return html
-      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</(p|div|h[1-6]|li)\s*>', caseSensitive: false), '\n\n')
+      .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '
+')
+      .replaceAll(RegExp(r'</(p|div|h[1-6]|li)\s*>', caseSensitive: false), '
+
+')
       .replaceAll(RegExp(r'<[^>]*>'), '')
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&#39;', "'")
@@ -61,7 +64,10 @@ String htmlToPlainText(String html) {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
       .replaceAll('&amp;', '&')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .replaceAll(RegExp(r'
+{3,}'), '
+
+')
       .trim();
 }
 String plainTextToHtml(String text) {
@@ -70,8 +76,11 @@ String plainTextToHtml(String text) {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;');
-  return text.trim().split(RegExp(r'\n\s*\n')).where((p) => p.trim().isNotEmpty)
-      .map((p) => '<p>' + escape(p.trim()).replaceAll('\n', '<br>') + '</p>')
+  return text.trim().split(RegExp(r'
+\s*
+')).where((p) => p.trim().isNotEmpty)
+      .map((p) => '<p>' + escape(p.trim()).replaceAll('
+', '<br>') + '</p>')
       .join();
 }
 String constrainEditorImages(String html) {
@@ -167,11 +176,14 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=TextEditingController();
  String notificationStatus='নোটিফিকেশন সেটআপ হচ্ছে…';
- bool notificationEnabled=false,notificationBusy=false,_pushListenersAttached=false,_refreshInProgress=false;\n Timer? _autoRefreshTimer;
+ bool notificationEnabled=false,notificationBusy=false,_pushListenersAttached=false,_refreshInProgress=false;
+ Timer? _autoRefreshTimer;
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;Set<String> selectedPostIds={};
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);restoreSelectedImage();refresh();_startAutoRefresh();loadProfile();setupPushNotifications();}\n void _startAutoRefresh(){_autoRefreshTimer?.cancel();_autoRefreshTimer=Timer.periodic(const Duration(seconds:10),(_){if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){refresh(silent:true);}});}\n @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed){refresh(silent:true);} }
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);restoreSelectedImage();refresh();_startAutoRefresh();loadProfile();setupPushNotifications();}
+ void _startAutoRefresh(){_autoRefreshTimer?.cancel();_autoRefreshTimer=Timer.periodic(const Duration(seconds:10),(_){if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed){refresh(silent:true);}});}
+ @override void didChangeAppLifecycleState(AppLifecycleState state){if(state==AppLifecycleState.resumed){refresh(silent:true);} }
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openComposer()async{
   final draftKey='news_draft_$pid';Map<String,dynamic>? draft;
@@ -324,9 +336,10 @@ Future<void> setupPushNotifications() async {
   if(!mounted)return;
   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const Home()),(route)=>false);
  }
- Future<void>refresh()async{
-  if(!mounted)return;
-  setState(()=>loading=true);
+ Future<void>refresh({bool silent=false})async{
+  if(!mounted||_refreshInProgress)return;
+  _refreshInProgress=true;
+  if(!silent)setState(()=>loading=true);
   try{
    final results=await Future.wait([
     Api.call('/api/portals/$pid/categories'),
@@ -342,6 +355,7 @@ Future<void> setupPushNotifications() async {
    error=null;
   }catch(e){error=e.toString();}
   if(mounted)setState(()=>{loading=false,initialLoading=false});
+  _refreshInProgress=false;
  }
  Future<void>pick()async{
   try{
@@ -509,7 +523,8 @@ if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularP
      onTap:(){if(selectedPostIds.isNotEmpty){setState((){final id=p['id'].toString();if(selectedPostIds.contains(id)){selectedPostIds.remove(id);}else{selectedPostIds.add(id);}});}else{showDetails(p);}},
      leading:((p['imageUrl']??p['image_url']??p['thumbnail']??'').toString().startsWith('http'))?ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.network((p['imageUrl']??p['image_url']??p['thumbnail']).toString(),width:64,height:64,fit:BoxFit.cover,cacheWidth:192,cacheHeight:192,loadingBuilder:(context,child,progress)=>progress==null?child:Container(width:64,height:64,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2))),errorBuilder:(_,__,___)=>Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:const Icon(Icons.broken_image_outlined,color:muted)))):Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange)),
      title:Row(children:[if(selectedPostIds.contains(p['id'].toString()))const Padding(padding:EdgeInsets.only(right:6),child:Icon(Icons.check_circle,color:accent,size:20)),Expanded(child:Text(p['title']??'',maxLines:2,overflow:TextOverflow.ellipsis))]),
-     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\n${p['date']??''}'),
+     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}
+${p['date']??''}'),
      isThreeLine:true,
      trailing:IconButton(
       tooltip:live?'ব্রাউজারে নিউজ খুলুন':'নিউজের বিস্তারিত দেখুন',
@@ -597,7 +612,8 @@ class _UserAccessPageState extends State<UserAccessPage>{
   username.dispose();first.dispose();last.dispose();email.dispose();website.dispose();password.dispose();
  }
  Future<void>deleteUser(Map<String,dynamic> u)async{final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('User Delete করবেন?'),content:Text('${u['display_name']} • ${u['username']}'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));if(ok!=true)return;try{await Api.call('/api/portals/${widget.pid}/users/${u['id']}',method:'DELETE');await load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Users'),actions:[TextButton.icon(onPressed:()=>editUser(),icon:const Icon(Icons.person_add_alt_1),label:const Text('Add User')),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Padding(padding:const EdgeInsets.all(24),child:Text(error!,textAlign:TextAlign.center))):users.isEmpty?const Center(child:Text('কোনো User পাওয়া যায়নি।')):RefreshIndicator(onRefresh:load,child:ListView.builder(padding:const EdgeInsets.all(12),itemCount:users.length,itemBuilder:(context,i){final u=Map<String,dynamic>.from(users[i] as Map);final roles=(u['roles'] as List? ?? const []).join(', ');return Card(child:ListTile(leading:CircleAvatar(backgroundImage:(u['avatar_url']??'').toString().startsWith('http')?NetworkImage(u['avatar_url'].toString()):null,child:(u['avatar_url']??'').toString().isEmpty?const Icon(Icons.person):null),title:Text([u['first_name'],u['last_name']].where((x)=>x!=null&&x.toString().trim().isNotEmpty).join(' ').isNotEmpty?[u['first_name'],u['last_name']].where((x)=>x!=null&&x.toString().trim().isNotEmpty).join(' '):(u['display_name']??u['username']??'').toString(),style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text('${u['email']??''}\nRole: $roles',maxLines:3),isThreeLine:true,trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')editUser(u);if(v=='delete')deleteUser(u);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'delete',child:Text('Delete'))])));})));
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Users'),actions:[TextButton.icon(onPressed:()=>editUser(),icon:const Icon(Icons.person_add_alt_1),label:const Text('Add User')),IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Padding(padding:const EdgeInsets.all(24),child:Text(error!,textAlign:TextAlign.center))):users.isEmpty?const Center(child:Text('কোনো User পাওয়া যায়নি।')):RefreshIndicator(onRefresh:load,child:ListView.builder(padding:const EdgeInsets.all(12),itemCount:users.length,itemBuilder:(context,i){final u=Map<String,dynamic>.from(users[i] as Map);final roles=(u['roles'] as List? ?? const []).join(', ');return Card(child:ListTile(leading:CircleAvatar(backgroundImage:(u['avatar_url']??'').toString().startsWith('http')?NetworkImage(u['avatar_url'].toString()):null,child:(u['avatar_url']??'').toString().isEmpty?const Icon(Icons.person):null),title:Text([u['first_name'],u['last_name']].where((x)=>x!=null&&x.toString().trim().isNotEmpty).join(' ').isNotEmpty?[u['first_name'],u['last_name']].where((x)=>x!=null&&x.toString().trim().isNotEmpty).join(' '):(u['display_name']??u['username']??'').toString(),style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text('${u['email']??''}
+Role: $roles',maxLines:3),isThreeLine:true,trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')editUser(u);if(v=='delete')deleteUser(u);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'delete',child:Text('Delete'))])));})));
 }
 
 class DashedUploadBorder extends CustomPainter{
