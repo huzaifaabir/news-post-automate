@@ -508,8 +508,7 @@ Future<void>editPost(Map<String,dynamic>p)async{
   if(selectedPostIds.isNotEmpty)Card(color:const Color(0xFFEAF1F1),child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),child:Wrap(alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,spacing:8,runSpacing:6,children:[Text('${selectedPostIds.length}টি নিউজ নির্বাচিত',style:const TextStyle(fontWeight:FontWeight.w700,color:accent)),TextButton(onPressed:()=>setState(()=>selectedPostIds.clear()),child:const Text('বাতিল')),TextButton(onPressed:selectAllVisible,child:const Text('সব নির্বাচন')),if(canPublish&&filteredPosts.any((p)=>selectedPostIds.contains(p['id'].toString())&&(p['status']=='pending'||p['status']=='draft')))FilledButton.icon(onPressed:()=>bulkAction('publish'),icon:const Icon(Icons.publish,size:18),label:const Text('Publish')),if(canDelete)FilledButton.tonalIcon(onPressed:()=>bulkAction('delete'),icon:const Icon(Icons.delete_outline,size:18),label:const Text('Delete'))]))),
 if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এখনো কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),if(!loading&&posts.isNotEmpty&&posts.where((raw)=>raw is Map&&(selectedFilter=='all'||raw['status']==selectedFilter)&&matchesSearch(Map<String,dynamic>.from(raw))).isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('আপনার খোঁজের সঙ্গে মিলে এমন কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),
   ...filteredPosts.map((p) {
-   final p=Map<String,dynamic>.from(raw);
-   final live=p['status']=='publish';
+      final live=p['status']=='publish';
    return Card(
     child:ListTile(
      onTap:()=>showDetails(p),
