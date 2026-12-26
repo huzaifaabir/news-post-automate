@@ -74,8 +74,12 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           for attempt in 1 2 3; do
             echo "Installing NDK $NDK_VERSION (attempt $attempt/3)"
-            if yes | "$SDKMANAGER" --install "ndk;$NDK_VERSION" --channel=0; then
-              test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+            set +o pipefail
+            yes | "$SDKMANAGER" --install "ndk;$NDK_VERSION" --channel=0
+            SDK_STATUS=${PIPESTATUS[1]}
+            set -o pipefail
+            if [ "$SDK_STATUS" -eq 0 ] && [ -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties" ]; then
+              echo "NDK installed successfully"
               exit 0
             fi
             rm -rf "$ANDROID_HOME/ndk/$NDK_VERSION" "$ANDROID_HOME/.temp"
