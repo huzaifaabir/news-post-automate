@@ -78,6 +78,14 @@ final class Odhikar_Admin_All_In_One {
             'callback' => [__CLASS__, 'delete_post'],
             'permission_callback' => [__CLASS__, 'can_delete']
         ]);
+        register_rest_route(self::NS, '/users', [
+            ['methods' => 'GET', 'callback' => [__CLASS__, 'list_users'], 'permission_callback' => [__CLASS__, 'can_manage_users']],
+            ['methods' => 'POST', 'callback' => [__CLASS__, 'create_user'], 'permission_callback' => [__CLASS__, 'can_manage_users']]
+        ]);
+        register_rest_route(self::NS, '/users/(?P<id>\\d+)', [
+            ['methods' => 'PATCH', 'callback' => [__CLASS__, 'update_user'], 'permission_callback' => [__CLASS__, 'can_manage_users']],
+            ['methods' => 'DELETE', 'callback' => [__CLASS__, 'delete_user'], 'permission_callback' => [__CLASS__, 'can_manage_users']]
+        ]);
     }
 
     // App sessions avoid WordPress browser-cookie/REST-nonce failures on mobile clients.
@@ -479,5 +487,87 @@ final class Odhikar_Admin_All_In_One {
         if (!$deleted) { return new WP_Error('npa_delete_failed', 'Could not move post to trash.', ['status' => 500]); }
         return rest_ensure_response(['id' => $id, 'status' => 'deleted']);
     }
+
+    public static function can_manage_users() {
+        $user = self::app_user();
+        return $user && user_can($user, 'list_users') && user_can($user, 'create_users') && user_can($user, 'edit_users');
+    }
+
+    private static function allowed_role($role) {
+        $allowed = ['subscriber', 'contributor', 'editor', 'administrator'];
+        return in_array($role, $allowed, true) && wp_roles()->is_role($role);
+    }
+
+    public static function list_users() {
+        $users = get_users(['number' => 200, 'orderby' => 'display_name', 'order' => 'ASC']);
+        $items = [];
+        foreach ($users as $u) {
+            $items[] = [
+                'id' => (int) $u->ID, 'username' => $u->user_login,
+                'first_name' => $u->first_name, 'last_name' => $u->last_name,
+                'display_name' => $u->display_name, 'email' => $u->user_email,
+                'website' => $u->user_url, 'roles' => array_values((array) $u->roles),
+                'avatar_url' => get_avatar_url($u->ID, ['size' => 96])
+            ];
+        }
+        return rest_ensure_response(['users' => $items]);
+    }
+
+    public static function create_user($request) {
+        if (!current_user_can('promote_users')) return new WP_Error('npa_user_forbidden', 'ব্যবহারকারী তৈরি করার অনুমতি নেই।', ['status' => 403]);
+        $username = sanitize_user((string) $request->get_param('username'), true);
+        $email = sanitize_email((string) $request->get_param('email'));
+        $password = (string) $request->get_param('password');
+        $role = sanitize_key((string) $request->get_param('role'));
+        if ($username === '' || !is_email($email) || strlen($password) < 8 || !self::allowed_role($role)) {
+            return new WP_Error('npa_user_invalid', 'Username, সঠিক Email, কমপক্ষে ৮ অক্ষরের Password এবং বৈধ Role দিন।', ['status' => 400]);
+        }
+        if ($role === 'administrator' && !is_super_admin() && !current_user_can('promote_users')) {
+            return new WP_Error('npa_user_role_forbidden', 'Administrator Role দেওয়ার অনুমতি নেই।', ['status' => 403]);
+        }
+        $id = wp_insert_user([
+            'user_login' => $username, 'user_email' => $email, 'user_pass' => $password,
+            'first_name' => sanitize_text_field((string) $request->get_param('first_name')),
+            'last_name' => sanitize_text_field((string) $request->get_param('last_name')),
+            'user_url' => esc_url_raw((string) $request->get_param('website')), 'role' => $role
+        ]);
+        if (is_wp_error($id)) return $id;
+        return new WP_REST_Response(['user' => ['id' => (int) $id, 'username' => $username]], 201);
+    }
+
+    public static function update_user($request) {
+        $id = absint($request['id']);
+        $target = get_user_by('id', $id);
+        if (!$target) return new WP_Error('npa_user_not_found', 'ব্যবহারকারী পাওয়া যায়নি।', ['status' => 404]);
+        $payload = ['ID' => $id];
+        foreach (['email' => 'user_email', 'first_name' => 'first_name', 'last_name' => 'last_name', 'website' => 'user_url'] as $key => $field) {
+            if ($request->has_param($key)) $payload[$field] = $key === 'email' ? sanitize_email((string) $request->get_param($key)) : ($key === 'website' ? esc_url_raw((string) $request->get_param($key)) : sanitize_text_field((string) $request->get_param($key)));
+        }
+        if (!empty($payload['user_email']) && !is_email($payload['user_email'])) return new WP_Error('npa_user_email', 'সঠিক Email দিন।', ['status' => 400]);
+        $result = wp_update_user($payload);
+        if (is_wp_error($result)) return $result;
+        $password = (string) $request->get_param('password');
+        if ($password !== '') {
+            if (strlen($password) < 8) return new WP_Error('npa_user_password', 'Password কমপক্ষে ৮ অক্ষরের হতে হবে।', ['status' => 400]);
+            wp_set_password($password, $id);
+        }
+        $role = sanitize_key((string) $request->get_param('role'));
+        if ($role !== '') {
+            if (!self::allowed_role($role) || !current_user_can('promote_users')) return new WP_Error('npa_user_role', 'এই Role পরিবর্তনের অনুমতি নেই।', ['status' => 403]);
+            $target->set_role($role);
+        }
+        return rest_ensure_response(['updated' => true, 'id' => $id]);
+    }
+
+    public static function delete_user($request) {
+        $id = absint($request['id']);
+        if ($id === get_current_user_id()) return new WP_Error('npa_user_self_delete', 'নিজের অ্যাকাউন্ট Delete করা যাবে না।', ['status' => 400]);
+        if (!current_user_can('delete_users') || !current_user_can('promote_users')) return new WP_Error('npa_user_delete_forbidden', 'ব্যবহারকারী Delete করার অনুমতি নেই।', ['status' => 403]);
+        if (!get_user_by('id', $id)) return new WP_Error('npa_user_not_found', 'ব্যবহারকারী পাওয়া যায়নি।', ['status' => 404]);
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        if (!wp_delete_user($id, get_current_user_id())) return new WP_Error('npa_user_delete_failed', 'ব্যবহারকারী Delete করা যায়নি।', ['status' => 500]);
+        return rest_ensure_response(['deleted' => true]);
+    }
+
 }
 Odhikar_Admin_All_In_One::init();
