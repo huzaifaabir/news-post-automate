@@ -571,50 +571,16 @@ class _SecurityPageState extends State<SecurityPage>{
 }
 class NotificationSettingsPage extends StatefulWidget{final String pid;const NotificationSettingsPage({super.key,required this.pid});@override State<NotificationSettingsPage>createState()=>_NotificationSettingsPageState();}
 class _NotificationSettingsPageState extends State<NotificationSettingsPage>{
- bool enabled=true,sound=true,vibration=true,loading=true,phoneTesting=false,pushTesting=false;
- String? testResult;
+ bool enabled=true,sound=true,vibration=true,loading=true;
  @override void initState(){super.initState();_load();}
  Future<void> _load()async{enabled=(await store.read(key:'notify_enabled'))!='false';sound=(await store.read(key:'notify_sound'))!='false';vibration=(await store.read(key:'notify_vibration'))!='false';if(mounted)setState(()=>loading=false);}
  Future<void> _set(String key,bool value)async{await store.write(key:key,value:value.toString());}
- Future<void> _testPhone()async{
-  if(phoneTesting)return;setState(()=>phoneTesting=true);
-  try{
-   final android=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-   final allowed=await android?.requestNotificationsPermission();
-   if(allowed==false)throw Exception('ফোনে Notification permission বন্ধ আছে। Android Settings থেকে চালু করুন।');
-   await localNotifications.show(99001,'Odhikar Admin — Phone Test','ফোনের Local Notification কাজ করছে কি না পরীক্ষা করুন।',const NotificationDetails(android:AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true,enableVibration:true)));
-   if(mounted)setState(()=>testResult='Phone Test পাঠানো হয়েছে। ফোনে নোটিফিকেশন এসেছে কি না দেখুন।');
-  }catch(e){if(mounted)setState(()=>testResult='Phone Test ব্যর্থ: ${e.toString().replaceFirst('Exception: ','')}');}
-  finally{if(mounted)setState(()=>phoneTesting=false);}
- }
- Future<void> _testFirebase()async{
-  if(pushTesting)return;setState(()=>pushTesting=true);
-  try{
-   await FirebaseMessaging.instance.setAutoInitEnabled(true);
-   final permission=await FirebaseMessaging.instance.requestPermission(alert:true,badge:true,sound:true);
-   if(permission.authorizationStatus==AuthorizationStatus.denied)throw Exception('ফোনে Notification permission বন্ধ আছে।');
-   final token=await FirebaseMessaging.instance.getToken();
-   if(token==null||token.isEmpty)throw Exception('এই ফোনের Firebase token পাওয়া যায়নি।');
-   await Api.call('/api/portals/${widget.pid}/device-token',method:'POST',body:{'token':token});
-   final result=await Api.call('/api/portals/${widget.pid}/notification-test',method:'POST');
-   final sent=(result['delivered']??0).toString(),failed=(result['failed']??0).toString();
-   if(mounted)setState(()=>testResult='Firebase সার্ভার থেকে পাঠানো হয়েছে: সফল ${sent}, ব্যর্থ ${failed}। ফোনে নোটিফিকেশন এসেছে কি না দেখুন।');
-  }catch(e){if(mounted)setState(()=>testResult='Firebase Test ব্যর্থ: ${e.toString().replaceFirst('Exception: ','')}');}
-  finally{if(mounted)setState(()=>pushTesting=false);}
- }
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Notification')),body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
   SwitchListTile(value:enabled,title:const Text('Notification'),subtitle:const Text('নিউজ ডেস্কের নোটিফিকেশন চালু/বন্ধ'),onChanged:(v)async{setState(()=>enabled=v);await _set('notify_enabled',v);if(v){await FirebaseMessaging.instance.setAutoInitEnabled(true);await FirebaseMessaging.instance.requestPermission(alert:true,badge:true,sound:true);final token=await FirebaseMessaging.instance.getToken();if(token!=null&&token.isNotEmpty){await Api.call('/api/portals/${widget.pid}/device-token',method:'POST',body:{'token':token});}}else{await FirebaseMessaging.instance.setAutoInitEnabled(false);await FirebaseMessaging.instance.deleteToken();}}),
   const Divider(),
   SwitchListTile(value:sound,title:const Text('Sound'),subtitle:const Text('নোটিফিকেশনের শব্দ'),onChanged:(v)async{setState(()=>sound=v);await _set('notify_sound',v);}),
   SwitchListTile(value:vibration,title:const Text('Vibration'),subtitle:const Text('নোটিফিকেশনের ভাইব্রেশন'),onChanged:(v)async{setState(()=>vibration=v);await _set('notify_vibration',v);}),
-  const SizedBox(height:18),
-  const Text('Notification পরীক্ষা করুন',style:TextStyle(fontSize:16,fontWeight:FontWeight.w800)),
-  const SizedBox(height:8),
-  SizedBox(height:48,child:OutlinedButton.icon(onPressed:phoneTesting||pushTesting?null:_testPhone,icon:phoneTesting?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.phone_android),label:Text(phoneTesting?'পরীক্ষা হচ্ছে…':'Phone Test'))),
-  const SizedBox(height:10),
-  SizedBox(height:48,child:FilledButton.icon(onPressed:phoneTesting||pushTesting?null:_testFirebase,icon:pushTesting?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.cloud_upload_outlined),label:Text(pushTesting?'পাঠানো হচ্ছে…':'Firebase Test'))),
-  if(testResult!=null)Padding(padding:const EdgeInsets.only(top:14),child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFF1F7F7),borderRadius:BorderRadius.circular(12)),child:Text(testResult!,style:const TextStyle(fontSize:13)))),
-  const Padding(padding:EdgeInsets.all(12),child:Text('Phone Test শুধু ফোনের Notification ব্যবস্থা পরীক্ষা করে। Firebase Test সার্ভার থেকে এই ফোনে Push Notification পাঠায়। Android-এর শব্দ ও vibration App Notification Settings থেকেও নিয়ন্ত্রণ করা যেতে পারে।',style:TextStyle(color:muted,fontSize:12)))
+
  ]));
 }
 class UserAccessPage extends StatefulWidget{final String pid;const UserAccessPage({super.key,required this.pid});@override State<UserAccessPage>createState()=>_UserAccessPageState();}
