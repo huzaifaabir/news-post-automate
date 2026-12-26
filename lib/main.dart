@@ -723,7 +723,7 @@ class _SettingsPageState extends State<SettingsPage>{
   item(icon:Icons.lock_outline,title:'Security',subtitle:'অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন',onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>PasswordChangePage(pid:widget.pid)))),
   section('NOTIFICATIONS'),
   Card(child:Column(children:[
-   SwitchListTile.secondary(value:sound,onChanged:loading?null:setSound,secondary:const Icon(Icons.volume_up_outlined,color:accent),title:const Text('Sound',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের শব্দ চালু বা বন্ধ করুন')),
+   SwitchListTile(value:sound,onChanged:loading?null:setSound,secondary:const Icon(Icons.volume_up_outlined,color:accent),title:const Text('Sound',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের শব্দ চালু বা বন্ধ করুন')),
    const Divider(height:1,indent:16,endIndent:16),
    SwitchListTile.secondary(value:vibration,onChanged:loading?null:setVibration,secondary:const Icon(Icons.vibration,color:accent),title:const Text('Vibration',style:TextStyle(fontWeight:FontWeight.w700)),subtitle:const Text('নোটিফিকেশনের ভাইব্রেশন চালু বা বন্ধ করুন')),
   ])),
