@@ -32,12 +32,13 @@ async function login(portal){
    throw Error('WordPress Connector login failed (HTTP '+r.status+'): '+String(detail).slice(0,220)+'। Connector plugin 1.2.0 ইনস্টল/আপডেট করুন।');
  }
  const headers={Authorization:'Bearer '+data.token,'accept':'application/json','user-agent':'NewsPostAutomate/1.1'};
- const me=await fetch(new URL('/wp-json/npa/v1/site',site),{headers,signal:AbortSignal.timeout(20000)});
- if(!me.ok){const raw=await me.text();let detail=raw;try{const j=JSON.parse(raw);detail=j.message||j.code||raw;}catch{}throw Error('WordPress Connector permission check failed (HTTP '+me.status+'): '+String(detail).slice(0,220));}
- const info=await me.json();const user=info.user||{};const roles=Array.isArray(user.roles)?user.roles:[];
- if(typeof user.can_publish!=='boolean'||typeof user.can_upload!=='boolean'||typeof user.can_delete!=='boolean'||typeof user.can_edit_posts!=='boolean')throw Error('Connector plugin থেকে permission তথ্য পাওয়া যায়নি। Plugin 1.1.0 ইনস্টল করুন।');
- if(!user.can_edit_posts)throw Error('এই WordPress account-এ edit_posts permission নেই। News contributor/editor role এবং account status যাচাই করুন।');
- return {site,headers,roles,canPublish:user.can_publish===true,canUpload:user.can_upload===true,canDelete:user.can_delete===true,user,siteName:info.name};
+ // Identity and capabilities are returned by the authenticated session itself.
+ // Avoid the separate /site permission-check route, which can fail on some WP installs.
+ const user=data.user||{};const roles=Array.isArray(user.roles)?user.roles:[];
+ if(!Number.isInteger(Number(user.id))||Number(user.id)<1)throw Error('Connector session did not return the authenticated user identity.');
+ if(typeof user.can_publish!=='boolean'||typeof user.can_upload!=='boolean'||typeof user.can_delete!=='boolean'||typeof user.can_edit_posts!=='boolean')throw Error('Connector plugin পুরোনো। Odhikar Admin Connector 1.5.2 ইনস্টল করুন।');
+ if(!user.can_edit_posts)throw Error('এই WordPress account-এ news edit করার permission নেই।');
+ return {site,headers,roles,canPublish:user.can_publish===true,canUpload:user.can_upload===true,canDelete:user.can_delete===true,user,siteName:data.name||site.hostname};
 }
 async function khelaLogin(portal){
  const password=decryptSecret(portal.credential);
