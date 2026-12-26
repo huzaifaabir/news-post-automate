@@ -490,7 +490,17 @@ final class Odhikar_Admin_All_In_One {
 
     public static function can_manage_users() {
         $user = self::app_user();
-        return $user && user_can($user, 'list_users') && user_can($user, 'create_users') && user_can($user, 'edit_users');
+        // WordPress administrators and multisite super admins must be allowed
+        // even when a site's custom role map omits one of the granular user caps.
+        return $user && (
+            user_can($user, 'manage_options') ||
+            is_super_admin($user->ID) ||
+            (
+                user_can($user, 'list_users') &&
+                user_can($user, 'create_users') &&
+                user_can($user, 'edit_users')
+            )
+        );
     }
 
     private static function allowed_role($role) {
