@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin All-in-One
  * Description: Complete secure WordPress integration for the Odhikar Admin Android app.
- * Version: 2.0.0
+ * Version: 2.1.0
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -198,7 +198,7 @@ final class Odhikar_Admin_All_In_One {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '2.0.0'
+            'plugin_version' => '2.1.0'
         ]);
     }
 
