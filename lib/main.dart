@@ -251,6 +251,7 @@ class _WorkspaceState extends State<Workspace>{
  }
 Future<void> setupPushNotifications() async {
   if(notificationBusy)return;
+  if((await store.read(key:'notify_enabled'))=='false'){if(mounted)setState(()=>notificationEnabled=false);return;}
   if(mounted)setState(()=>notificationBusy=true);
   try {
    final messaging=FirebaseMessaging.instance;
@@ -273,7 +274,7 @@ Future<void> setupPushNotifications() async {
    if(!_pushListenersAttached){
     _pushListenersAttached=true;
     messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
-    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';const details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:true);await localNotifications.show(message.hashCode,title,messageBody,const NotificationDetails(android:details));});
+    FirebaseMessaging.onMessage.listen((message)async{if((await store.read(key:'notify_enabled'))=='false')return;final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';final sound=(await store.read(key:'notify_sound'))!='false';final vibration=(await store.read(key:'notify_vibration'))!='false';final channel='odhikar_newsroom_${sound?1:0}_${vibration?1:0}';final details=AndroidNotificationDetails(channel,'Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:sound,enableVibration:vibration);await localNotifications.show(message.hashCode,title,messageBody,NotificationDetails(android:details));});
     FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
     final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
    }
@@ -557,7 +558,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage>{
  Future<void> _load()async{enabled=(await store.read(key:'notify_enabled'))!='false';sound=(await store.read(key:'notify_sound'))!='false';vibration=(await store.read(key:'notify_vibration'))!='false';if(mounted)setState(()=>loading=false);}
  Future<void> _set(String key,bool value)async{await store.write(key:key,value:value.toString());}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Notification')),body:loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(16),children:[
-  SwitchListTile(value:enabled,title:const Text('Notification'),subtitle:const Text('নিউজ ডেস্কের নোটিফিকেশন চালু/বন্ধ'),onChanged:(v)async{setState(()=>enabled=v);await _set('notify_enabled',v);if(v){await FirebaseMessaging.instance.setAutoInitEnabled(true);await FirebaseMessaging.instance.requestPermission(alert:true,badge:true,sound:true);}else{await FirebaseMessaging.instance.setAutoInitEnabled(false);}}),
+  SwitchListTile(value:enabled,title:const Text('Notification'),subtitle:const Text('নিউজ ডেস্কের নোটিফিকেশন চালু/বন্ধ'),onChanged:(v)async{setState(()=>enabled=v);await _set('notify_enabled',v);if(v){await FirebaseMessaging.instance.setAutoInitEnabled(true);await FirebaseMessaging.instance.requestPermission(alert:true,badge:true,sound:true);final token=await FirebaseMessaging.instance.getToken();if(token!=null&&token.isNotEmpty){await Api.call('/api/portals/${widget.pid}/device-token',method:'POST',body:{'token':token});}}else{await FirebaseMessaging.instance.setAutoInitEnabled(false);await FirebaseMessaging.instance.deleteToken();}}),
   const Divider(),
   SwitchListTile(value:sound,title:const Text('Sound'),subtitle:const Text('নোটিফিকেশনের শব্দ'),onChanged:(v)async{setState(()=>sound=v);await _set('notify_sound',v);}),
   SwitchListTile(value:vibration,title:const Text('Vibration'),subtitle:const Text('নোটিফিকেশনের ভাইব্রেশন'),onChanged:(v)async{setState(()=>vibration=v);await _set('notify_vibration',v);}),
