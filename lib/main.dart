@@ -49,6 +49,12 @@ class Api{
  }
 }
 
+String displayValue(dynamic value,{String fallback=''}) {
+ if(value==null)return fallback;
+ final text=value.toString().trim();
+ if(text.isEmpty||text.toLowerCase()=='false'||text.toLowerCase()=='null')return fallback;
+ return text;
+}
 String htmlToPlainText(String html) {
   return html
       .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
@@ -165,8 +171,7 @@ class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Wo
 class _WorkspaceState extends State<Workspace>{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=TextEditingController();
- String notificationStatus='নোটিফিকেশন সেটআপ হচ্ছে…';
- bool notificationEnabled=false,notificationBusy=false,_pushListenersAttached=false;
+ bool _pushListenersAttached=false;
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
@@ -251,26 +256,19 @@ class _WorkspaceState extends State<Workspace>{
   }));}finally{_composerRefresh=null;if(saved&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('আপনার লেখা Draft হিসেবে সংরক্ষণ করা হয়েছে।')));}
  }
 Future<void> setupPushNotifications() async {
-  if(notificationBusy)return;
-  if(mounted)setState(()=>notificationBusy=true);
   try {
    final messaging=FirebaseMessaging.instance;
    final androidNotifications=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
    final localGranted=await androidNotifications?.requestNotificationsPermission();
    final permission=await messaging.requestPermission(alert:true,badge:true,sound:true,provisional:false);
    if(permission.authorizationStatus==AuthorizationStatus.denied||localGranted==false){
-    if(mounted)setState(()=>notificationStatus='নোটিফিকেশন অনুমতি বন্ধ। ফোনের Settings → Apps → Odhikar Admin → Notifications থেকে Allow করে আবার চেষ্টা করুন।');
+    debugPrint('Notification permission denied; enable it in Android app settings.');
     return;
    }
    final token=await messaging.getToken();
    if(token==null||token.isEmpty)throw Exception('Firebase device token পাওয়া যায়নি। Firebase Android configuration পরীক্ষা করুন।');
    final registration=await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});
    if(registration['registered']!=true)throw Exception('সার্ভারে device token নিবন্ধন হয়নি।');
-   final firebaseReady=registration['firebase']=='configured';
-   if(mounted)setState((){
-    notificationEnabled=firebaseReady;
-    notificationStatus=firebaseReady?'নোটিফিকেশন চালু আছে':'ডিভাইস নিবন্ধিত, কিন্তু সার্ভারের Firebase সেটআপ সম্পূর্ণ নয়।';
-   });
    if(!_pushListenersAttached){
     _pushListenersAttached=true;
     messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
@@ -280,9 +278,6 @@ Future<void> setupPushNotifications() async {
    }
   } catch(e) {
    debugPrint('Push notification setup failed: $e');
-   if(mounted)setState(()=>notificationStatus='নোটিফিকেশন চালু হয়নি: ${e.toString().replaceFirst('Exception: ','')}');
-  } finally {
-   if(mounted)setState(()=>notificationBusy=false);
   }
  }
  Future<void>restoreSelectedImage()async{
@@ -485,13 +480,6 @@ Future<void>editPost(Map<String,dynamic>p)async{
  @override Widget build(BuildContext c)=>initialLoading?const SplashScreen():Scaffold(appBar:AppBar(title:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text((profile['first_name']??'').toString().trim().isNotEmpty?profile['first_name'].toString().trim():((profile['display_name']??'অধিকার অ্যাডমিন').toString().trim().split(RegExp(r'\\s+')).first),style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text(roleLabel,style:const TextStyle(fontSize:11,color:accent,fontWeight:FontWeight.w700))]),actions:[IconButton(tooltip:'প্রোফাইল',onPressed:openProfile,icon:CircleAvatar(radius:15,backgroundColor:accent,backgroundImage:(profile['avatar_url']??'').toString().startsWith('http')?NetworkImage(profile['avatar_url'].toString()):null,child:(profile['avatar_url']??'').toString().isEmpty?const Icon(Icons.person,color:Colors.white,size:18):null)),IconButton(onPressed:refresh,icon:const Icon(Icons.refresh)),IconButton(tooltip:'লগআউট',onPressed:logout,icon:const Icon(Icons.logout_rounded))]),body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,28),children:[
  Container(width:double.infinity,padding:const EdgeInsets.symmetric(horizontal:18,vertical:19),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[accent,bright]),borderRadius:BorderRadius.circular(18),boxShadow:[BoxShadow(color:bright.withOpacity(.18),blurRadius:18,offset:const Offset(0,7))]),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('অধিকার নিউজ ডেস্কে স্বাগতম',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.w800)),SizedBox(height:5),Text('আপনার নিউজ ডেস্ক, সব সংবাদ এক জায়গায়।',style:TextStyle(color:Colors.white70,fontSize:13))])),
  const SizedBox(height:12),
- Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),child:Row(children:[
-  Icon(notificationEnabled?Icons.notifications_active_rounded:Icons.notifications_off_outlined,color:notificationEnabled?Colors.green:Colors.orange,size:21),
-  const SizedBox(width:9),
-  Expanded(child:Text(notificationStatus,style:const TextStyle(fontSize:12,color:muted))),
-  const SizedBox(width:8),
-  IconButton(tooltip:'নোটিফিকেশন আবার চালু করুন',onPressed:notificationBusy?null:setupPushNotifications,icon:notificationBusy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh_rounded,color:accent)),
- ]))),
  const SizedBox(height:13),Row(children:[statCard('publish','প্রকাশিত',publishedCount,Icons.check_circle_outline),const SizedBox(width:8),statCard('pending','পেন্ডিং',pendingCount,Icons.hourglass_empty,pending:true),const SizedBox(width:8),statCard('draft','Draft',draftCount,Icons.drafts_outlined)]),
  const SizedBox(height:18),TextField(controller:searchController,onChanged:(v)=>setState(()=>searchQuery=v),decoration:InputDecoration(hintText:'শিরোনাম, লেখক, তারিখ বা ক্যাটাগরি খুঁজুন',prefixIcon:const Icon(Icons.search),suffixIcon:searchQuery.isEmpty?null:IconButton(onPressed:(){searchController.clear();setState(()=>searchQuery='');},icon:const Icon(Icons.close)),filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE6E9EC))),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE6E9EC))))),
  const SizedBox(height:18),Row(children:[Expanded(child:Text(selectedFilter=='all'?'সকল নিউজ':selectedFilter=='publish'?'প্রকাশিত নিউজ':selectedFilter=='pending'?'Pending নিউজ':'Draft নিউজ',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),if(selectedFilter!='all')TextButton(onPressed:()=>setState(()=>selectedFilter='all'),child:const Text('সব দেখুন')),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('রিফ্রেশ'))]),
@@ -503,8 +491,8 @@ Future<void>editPost(Map<String,dynamic>p)async{
     child:ListTile(
      onTap:()=>showDetails(p),
      leading:((p['imageUrl']??p['image_url']??p['thumbnail']??'').toString().startsWith('http'))?ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.network((p['imageUrl']??p['image_url']??p['thumbnail']).toString(),width:64,height:64,fit:BoxFit.cover,cacheWidth:192,cacheHeight:192,loadingBuilder:(context,child,progress)=>progress==null?child:Container(width:64,height:64,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2))),errorBuilder:(_,__,___)=>Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:const Icon(Icons.broken_image_outlined,color:muted)))):Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange)),
-     title:Text(p['title']??''),
-     subtitle:Text('${status(p['status'])} • ${p['categoryName']??'ক্যাটাগরি নেই'}\n${p['date']??''}'),
+     title:Text(displayValue(p['title'])),
+     subtitle:Text('${status(p['status'])} • ${displayValue(p['categoryName'],fallback:'ক্যাটাগরি নেই')}\n${displayValue(p['date'])}'),
      isThreeLine:true,
      trailing:IconButton(
       tooltip:live?'ব্রাউজারে নিউজ খুলুন':'নিউজের বিস্তারিত দেখুন',
