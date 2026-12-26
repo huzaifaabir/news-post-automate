@@ -11,6 +11,7 @@ on:
       - "android/app/google-services.json"
       - "android/app/src/main/res/**"
       - "assets/**"
+      - "wordpress-plugin/odhikar-admin-all-in-one/**"
       - ".github/workflows/build-apk.yml"
 
 permissions:
