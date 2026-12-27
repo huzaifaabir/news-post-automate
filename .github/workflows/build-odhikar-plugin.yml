@@ -1,20 +1,25 @@
 name: Build Odhikar Admin WordPress Plugin
+
 on:
   push:
     branches: [main]
     paths:
       - 'wordpress-plugin/odhikar-admin-all-in-one/**'
       - '.github/workflows/build-odhikar-plugin.yml'
+
 jobs:
   build-plugin:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate PHP syntax
+        run: php -l wordpress-plugin/odhikar-admin-all-in-one/odhikar-admin-all-in-one.php
       - name: Package plugin
-        run: zip -r odhikar-admin-all-in-one-2.1.1.zip odhikar-admin-all-in-one
+        run: |
+          zip -r odhikar-admin-all-in-one-2.1.2.zip odhikar-admin-all-in-one
         working-directory: wordpress-plugin
       - uses: actions/upload-artifact@v4
         with:
-          name: odhikar-admin-all-in-one-2.1.1
-          path: wordpress-plugin/odhikar-admin-all-in-one-2.1.1.zip
+          name: odhikar-admin-all-in-one-2.1.2
+          path: wordpress-plugin/odhikar-admin-all-in-one-2.1.2.zip
           if-no-files-found: error
