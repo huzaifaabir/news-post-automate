@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin All-in-One
  * Description: Complete secure WordPress integration for the Odhikar Admin Android app.
- * Version: 2.1.0
+ * Version: 2.1.1
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -239,7 +239,7 @@ final class Odhikar_Admin_All_In_One {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '2.1.0'
+            'plugin_version' => '2.1.1'
         ]);
     }
 
@@ -477,6 +477,7 @@ final class Odhikar_Admin_All_In_One {
 
     public static function create_post($request) {
         $title = sanitize_text_field($request->get_param('title'));
+        $subtitle = sanitize_text_field((string) $request->get_param('subtitle'));
         $content = wpautop(wp_kses_post($request->get_param('content')));
         if (!$title || !$content) {
             return new WP_Error('npa_missing_fields', 'Title and content are required.', ['status' => 400]);
@@ -508,6 +509,10 @@ final class Odhikar_Admin_All_In_One {
         }
         $post_id = wp_insert_post($postarr, true);
         if (is_wp_error($post_id)) { return $post_id; }
+        if ($subtitle !== '') {
+            // SmartMag / Bunyad stores the Post Options subtitle with this meta key.
+            update_post_meta($post_id, '_bunyad_subtitle', $subtitle);
+        }
         if ($request_key) { update_post_meta($post_id, '_npa_request_id', $request_key); }
         $image_id = absint($request->get_param('featured_media'));
         if ($image_id && get_post_type($image_id) === 'attachment') {
