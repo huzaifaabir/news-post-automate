@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin All-in-One
  * Description: Complete secure WordPress integration for the Odhikar Admin Android app.
- * Version: 2.1.3
+ * Version: 2.1.4
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -18,7 +18,7 @@ final class Odhikar_Admin_All_In_One {
         add_action('transition_post_status', [__CLASS__, 'notify_status_transition'], 10, 3);
         add_action('admin_menu', [__CLASS__, 'register_app_page_admin']);
         add_shortcode('odhikar_app_download', [__CLASS__, 'render_app_download_page']);
-        add_action('admin_post_npa_upload_app_apk', [__CLASS__, 'handle_app_apk_upload']);
+        add_action('admin_post_npa_save_app_apk_link', [__CLASS__, 'handle_app_apk_link_save']);
         add_action('init', [__CLASS__, 'ensure_app_download_page']);
     }
 
@@ -38,40 +38,41 @@ final class Odhikar_Admin_All_In_One {
         if (!current_user_can('manage_options')) return;
         $attachment_id = (int) get_option('npa_app_apk_attachment_id', 0);
         $version = (string) get_option('npa_app_apk_version', '2.5.3+13');
-        $url = $attachment_id ? wp_get_attachment_url($attachment_id) : '';
-        echo '<div class="wrap"><h1>Odhikar Admin App</h1><p>এখান থেকে APK আপলোড বা পরিবর্তন করলে /app পেজের Download button স্বয়ংক্রিয়ভাবে নতুন ফাইলে যুক্ত হবে।</p>';
-        if ($url) echo '<p><strong>বর্তমান APK:</strong> ' . esc_html($version) . ' · <a href="' . esc_url($url) . '" target="_blank" rel="noopener">ফাইল দেখুন</a></p>';
-        else echo '<p>এখনো কোনো APK আপলোড করা হয়নি।</p>';
-        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" enctype="multipart/form-data">';
-        wp_nonce_field('npa_upload_app_apk');
-        echo '<input type="hidden" name="action" value="npa_upload_app_apk"><table class="form-table"><tr><th><label for="npa_app_version">App version</label></th><td><input id="npa_app_version" name="app_version" type="text" class="regular-text" value="' . esc_attr($version) . '" required><p class="description">উদাহরণ: 2.5.3+13</p></td></tr><tr><th><label for="npa_app_apk">APK file</label></th><td><input id="npa_app_apk" name="app_apk" type="file" accept=".apk,application/vnd.android.package-archive" required></td></tr></table>';
-        submit_button($attachment_id ? 'নতুন APK দিয়ে Replace করুন' : 'APK Upload করুন');
+        $url = (string) get_option('npa_app_apk_download_url', '');
+        if (!$url && $attachment_id) $url = (string) wp_get_attachment_url($attachment_id);
+        if (!empty($_GET['npa_app_link_saved'])) echo '<div class="notice notice-success is-dismissible"><p>APK Download Link সংরক্ষণ করা হয়েছে। /app পেজ আপডেট হয়েছে।</p></div>';
+        echo '<div class="wrap"><h1>Odhikar Admin App</h1><p>এখানে APK আপলোড করতে হবে না। Google Drive-এ APK আপলোড করে শেয়ার লিংকটি বসান।</p>';
+        if ($url) echo '<p><strong>বর্তমান APK:</strong> ' . esc_html($version) . ' · <a href="' . esc_url($url) . '" target="_blank" rel="noopener">Download Link পরীক্ষা করুন</a></p>';
+        else echo '<p>এখনো কোনো APK Download Link যুক্ত করা হয়নি।</p>';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        wp_nonce_field('npa_save_app_apk_link');
+        echo '<input type="hidden" name="action" value="npa_save_app_apk_link"><table class="form-table"><tr><th><label for="npa_app_version">App version</label></th><td><input id="npa_app_version" name="app_version" type="text" class="regular-text" value="' . esc_attr($version) . '" required><p class="description">উদাহরণ: 2.5.3+13</p></td></tr><tr><th><label for="npa_app_apk_url">Google Drive APK Share Link</label></th><td><input id="npa_app_apk_url" name="app_apk_url" type="url" class="large-text" value="' . esc_attr($url) . '" placeholder="https://drive.google.com/file/d/..." required><p class="description">Google Drive-এ General access → Anyone with the link → Viewer করে লিংক কপি করুন।</p></td></tr></table>';
+        submit_button('Download Link Save করুন');
         echo '</form><p>Shortcode: [odhikar_app_download]</p></div>';
     }
 
-    public static function handle_app_apk_upload() {
+    public static function handle_app_apk_link_save() {
         if (!current_user_can('manage_options')) wp_die('অনুমতি নেই।');
-        check_admin_referer('npa_upload_app_apk');
-        if (empty($_FILES['app_apk']['tmp_name']) || !empty($_FILES['app_apk']['error'])) wp_die('APK ফাইল নির্বাচন করুন।');
-        $file = $_FILES['app_apk'];
-        if (strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)) !== 'apk' || (int) $file['size'] > 200 * 1024 * 1024) wp_die('শুধু APK ফাইল (সর্বোচ্চ ২০০ MB) আপলোড করা যাবে।');
-        require_once ABSPATH . 'wp-admin/includes/file.php';
-        $uploaded = wp_handle_upload($file, ['test_form' => false, 'mimes' => ['apk' => 'application/vnd.android.package-archive']]);
-        if (!empty($uploaded['error'])) wp_die(esc_html($uploaded['error']));
-        $attachment_id = wp_insert_attachment(['post_mime_type' => 'application/vnd.android.package-archive', 'post_title' => sanitize_file_name(pathinfo($file['name'], PATHINFO_FILENAME)), 'post_status' => 'inherit'], $uploaded['file']);
-        if (is_wp_error($attachment_id) || !$attachment_id) wp_die('APK Media Library-তে সংরক্ষণ করা যায়নি।');
-        $old_id = (int) get_option('npa_app_apk_attachment_id', 0);
-        update_option('npa_app_apk_attachment_id', (int) $attachment_id, false);
+        check_admin_referer('npa_save_app_apk_link');
+        $raw_url = esc_url_raw(trim((string) ($_POST['app_apk_url'] ?? '')));
+        if (!$raw_url || !wp_http_validate_url($raw_url) || strtolower((string) wp_parse_url($raw_url, PHP_URL_SCHEME)) !== 'https') wp_die('সঠিক HTTPS Download/Share Link দিন।');
+        $host = strtolower((string) wp_parse_url($raw_url, PHP_URL_HOST));
+        if ($host === 'drive.google.com' && preg_match('~/file/d/([a-zA-Z0-9_-]+)~', $raw_url, $m)) {
+            $raw_url = 'https://drive.google.com/uc?export=download&id=' . rawurlencode($m[1]);
+        } elseif ($host === 'drive.google.com' && preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $raw_url, $m)) {
+            $raw_url = 'https://drive.google.com/uc?export=download&id=' . rawurlencode($m[1]);
+        }
+        update_option('npa_app_apk_download_url', $raw_url, false);
         $version = sanitize_text_field((string) ($_POST['app_version'] ?? '2.5.3+13'));
         update_option('npa_app_apk_version', $version ?: '2.5.3+13', false);
-        if ($old_id && $old_id !== (int) $attachment_id) wp_delete_attachment($old_id, true);
-        wp_safe_redirect(add_query_arg('npa_app_upload', 'success', admin_url('admin.php?page=npa-app-download'))); exit;
+        wp_safe_redirect(add_query_arg('npa_app_link_saved', '1', admin_url('admin.php?page=npa-app-download'))); exit;
     }
 
     public static function render_app_download_page() {
         $attachment_id = (int) get_option('npa_app_apk_attachment_id', 0);
         $version = (string) get_option('npa_app_apk_version', '2.5.3+13');
-        $url = $attachment_id ? wp_get_attachment_url($attachment_id) : '';
+        $url = (string) get_option('npa_app_apk_download_url', '');
+        if (!$url && $attachment_id) $url = (string) wp_get_attachment_url($attachment_id);
         ob_start(); ?>
         <style>
         .npa-app-wrap{max-width:860px;margin:36px auto;padding:0 18px;color:#163b40}
