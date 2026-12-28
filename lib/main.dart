@@ -282,7 +282,7 @@ Future<void> setupPushNotifications() async {
     FirebaseMessaging.onMessage.listen((message)async{if((await store.read(key:'notify_enabled'))=='false')return;final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';final sound=(await store.read(key:'notify_sound'))!='false';final vibration=(await store.read(key:'notify_vibration'))!='false';final channel='odhikar_newsroom_${sound?1:0}_${vibration?1:0}';final details=AndroidNotificationDetails(channel,'Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:sound,enableVibration:vibration);await localNotifications.show(message.hashCode,title,messageBody,NotificationDetails(android:details));});
     // Notification taps should resume/open Odhikar Admin, never hand the URL to a browser.
     // The app dashboard is the destination for both background and terminated-state taps.
-    messaging.onMessageOpenedApp.listen((message){debugPrint('Notification opened in Odhikar Admin: ${message.messageId}');});
+    FirebaseMessaging.onMessageOpenedApp.listen((message){debugPrint('Notification opened in Odhikar Admin: ${message.messageId}');});
     final initial=await messaging.getInitialMessage();
     if(initial!=null){debugPrint('Odhikar Admin launched from notification: ${initial.messageId}');}
    }
