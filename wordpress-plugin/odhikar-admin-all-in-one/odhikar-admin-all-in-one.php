@@ -19,8 +19,16 @@ final class Odhikar_Admin_All_In_One {
         add_action('admin_menu', [__CLASS__, 'register_app_page_admin']);
         add_shortcode('odhikar_app_download', [__CLASS__, 'render_app_download_page']);
         add_action('admin_post_npa_upload_app_apk', [__CLASS__, 'handle_app_apk_upload']);
+        add_action('init', [__CLASS__, 'ensure_app_download_page']);
     }
 
+
+    public static function ensure_app_download_page() {
+        $page = get_page_by_path('app', OBJECT, 'page');
+        if (!$page) {
+            wp_insert_post(['post_title' => 'Odhikar Admin App', 'post_name' => 'app', 'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[odhikar_app_download]']);
+        }
+    }
 
     public static function register_app_page_admin() {
         add_menu_page('Odhikar Admin App', 'App Download', 'manage_options', 'npa-app-download', [__CLASS__, 'render_app_download_admin'], 'dashicons-smartphone', 58);
