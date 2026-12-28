@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Odhikar Admin All-in-One
  * Description: Complete secure WordPress integration for the Odhikar Admin Android app.
- * Version: 2.1.4
+ * Version: 2.1.2
  * Requires at least: 5.6
  * Requires PHP: 7.4
  * Author: Odhikar Admin
@@ -16,89 +16,6 @@ final class Odhikar_Admin_All_In_One {
     public static function init() {
         add_action('rest_api_init', [__CLASS__, 'routes']);
         add_action('transition_post_status', [__CLASS__, 'notify_status_transition'], 10, 3);
-        add_action('admin_menu', [__CLASS__, 'register_app_page_admin']);
-        add_shortcode('odhikar_app_download', [__CLASS__, 'render_app_download_page']);
-        add_action('admin_post_npa_save_app_apk_link', [__CLASS__, 'handle_app_apk_link_save']);
-        add_action('init', [__CLASS__, 'ensure_app_download_page']);
-    }
-
-
-    public static function ensure_app_download_page() {
-        $page = get_page_by_path('app', OBJECT, 'page');
-        if (!$page) {
-            wp_insert_post(['post_title' => 'Odhikar Admin App', 'post_name' => 'app', 'post_type' => 'page', 'post_status' => 'publish', 'post_content' => '[odhikar_app_download]']);
-        }
-    }
-
-    public static function register_app_page_admin() {
-        add_menu_page('Odhikar Admin App', 'App Download', 'manage_options', 'npa-app-download', [__CLASS__, 'render_app_download_admin'], 'dashicons-smartphone', 58);
-    }
-
-    public static function render_app_download_admin() {
-        if (!current_user_can('manage_options')) return;
-        $attachment_id = (int) get_option('npa_app_apk_attachment_id', 0);
-        $version = (string) get_option('npa_app_apk_version', '2.5.3+13');
-        $url = (string) get_option('npa_app_apk_download_url', '');
-        if (!$url && $attachment_id) $url = (string) wp_get_attachment_url($attachment_id);
-        if (!empty($_GET['npa_app_link_saved'])) echo '<div class="notice notice-success is-dismissible"><p>APK Download Link সংরক্ষণ করা হয়েছে। /app পেজ আপডেট হয়েছে।</p></div>';
-        echo '<div class="wrap"><h1>Odhikar Admin App</h1><p>এখানে APK আপলোড করতে হবে না। Google Drive-এ APK আপলোড করে শেয়ার লিংকটি বসান।</p>';
-        if ($url) echo '<p><strong>বর্তমান APK:</strong> ' . esc_html($version) . ' · <a href="' . esc_url($url) . '" target="_blank" rel="noopener">Download Link পরীক্ষা করুন</a></p>';
-        else echo '<p>এখনো কোনো APK Download Link যুক্ত করা হয়নি।</p>';
-        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
-        wp_nonce_field('npa_save_app_apk_link');
-        echo '<input type="hidden" name="action" value="npa_save_app_apk_link"><table class="form-table"><tr><th><label for="npa_app_version">App version</label></th><td><input id="npa_app_version" name="app_version" type="text" class="regular-text" value="' . esc_attr($version) . '" required><p class="description">উদাহরণ: 2.5.3+13</p></td></tr><tr><th><label for="npa_app_apk_url">Google Drive APK Share Link</label></th><td><input id="npa_app_apk_url" name="app_apk_url" type="url" class="large-text" value="' . esc_attr($url) . '" placeholder="https://drive.google.com/file/d/..." required><p class="description">Google Drive-এ General access → Anyone with the link → Viewer করে লিংক কপি করুন।</p></td></tr></table>';
-        submit_button('Download Link Save করুন');
-        echo '</form><p>Shortcode: [odhikar_app_download]</p></div>';
-    }
-
-    public static function handle_app_apk_link_save() {
-        if (!current_user_can('manage_options')) wp_die('অনুমতি নেই।');
-        check_admin_referer('npa_save_app_apk_link');
-        $raw_url = esc_url_raw(trim((string) ($_POST['app_apk_url'] ?? '')));
-        if (!$raw_url || !wp_http_validate_url($raw_url) || strtolower((string) wp_parse_url($raw_url, PHP_URL_SCHEME)) !== 'https') wp_die('সঠিক HTTPS Download/Share Link দিন।');
-        $host = strtolower((string) wp_parse_url($raw_url, PHP_URL_HOST));
-        if ($host === 'drive.google.com' && preg_match('~/file/d/([a-zA-Z0-9_-]+)~', $raw_url, $m)) {
-            $raw_url = 'https://drive.google.com/uc?export=download&id=' . rawurlencode($m[1]);
-        } elseif ($host === 'drive.google.com' && preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $raw_url, $m)) {
-            $raw_url = 'https://drive.google.com/uc?export=download&id=' . rawurlencode($m[1]);
-        }
-        update_option('npa_app_apk_download_url', $raw_url, false);
-        $version = sanitize_text_field((string) ($_POST['app_version'] ?? '2.5.3+13'));
-        update_option('npa_app_apk_version', $version ?: '2.5.3+13', false);
-        wp_safe_redirect(add_query_arg('npa_app_link_saved', '1', admin_url('admin.php?page=npa-app-download'))); exit;
-    }
-
-    public static function render_app_download_page() {
-        $attachment_id = (int) get_option('npa_app_apk_attachment_id', 0);
-        $version = (string) get_option('npa_app_apk_version', '2.5.3+13');
-        $url = (string) get_option('npa_app_apk_download_url', '');
-        if (!$url && $attachment_id) $url = (string) wp_get_attachment_url($attachment_id);
-        ob_start(); ?>
-        <style>
-        .npa-app-wrap{max-width:860px;margin:36px auto;padding:0 18px;color:#163b40}
-        .npa-app-card{background:linear-gradient(135deg,#0c373d,#00a9bd);border-radius:24px;padding:38px 30px;color:#fff;text-align:center;box-shadow:0 18px 48px rgba(12,55,61,.18)}
-        .npa-app-mark{width:86px;height:86px;object-fit:contain;border-radius:20px;background:#fff;padding:8px;margin:0 auto 16px;display:block}
-        .npa-app-card h1{color:#fff;font-size:clamp(26px,5vw,38px);margin:0 0 10px;font-weight:800}
-        .npa-app-card p{color:rgba(255,255,255,.88);margin:0 auto 20px;max-width:560px}
-        .npa-app-version{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:30px;padding:7px 14px;font-size:13px;margin-bottom:20px}
-        .npa-app-download{display:inline-block;background:#fff;color:#0c373d!important;text-decoration:none!important;font-weight:800;padding:14px 28px;border-radius:12px;box-shadow:0 8px 22px rgba(0,0,0,.14)}
-        .npa-app-help{background:#fff;border:1px solid #e5eeee;border-radius:18px;padding:24px;margin-top:20px}
-        .npa-app-help h2{font-size:20px;margin:0 0 12px;color:#0c373d}.npa-app-help ol{margin:0;padding-left:22px}.npa-app-help li{margin:9px 0;line-height:1.7}
-        .npa-app-note{font-size:13px;color:#647779;margin-top:14px}
-        @media(max-width:600px){.npa-app-card{padding:30px 18px;border-radius:18px}.npa-app-help{padding:19px}}
-        </style>
-        <div class="npa-app-wrap"><section class="npa-app-card">
-          <img class="npa-app-mark" src="<?php echo esc_url(get_site_icon_url(192)); ?>" alt="Odhikar Admin">
-          <h1>Odhikar Admin</h1><p>Odhikar News Desk-এর জন্য সহজে সংবাদ তৈরি, সম্পাদনা এবং প্রকাশের অফিসিয়াল অ্যাপ।</p>
-          <div class="npa-app-version">সর্বশেষ ভার্সন: <?php echo esc_html($version); ?></div><br>
-          <?php if ($url): ?><a class="npa-app-download" href="<?php echo esc_url($url); ?>" download>↓ APK Download করুন</a>
-          <?php else: ?><span class="npa-app-version">নতুন APK শিগগিরই যুক্ত করা হবে</span><?php endif; ?>
-        </section><section class="npa-app-help"><h2>কীভাবে Install করবেন?</h2><ol>
-          <li>উপরের APK Download বাটনে চাপ দিন।</li><li>ডাউনলোড শেষ হলে APK ফাইলটি Open করুন।</li>
-          <li>ফোনে অনুমতি চাইলে এই ফাইল/ব্রাউজারের জন্য Install unknown apps অনুমতি দিন।</li>
-          <li>Install চাপ দিয়ে অ্যাপ চালু করুন এবং আপনার Odhikar WordPress account দিয়ে Login করুন।</li>
-        </ol><p class="npa-app-note">আগের Odhikar Admin অ্যাপ আপডেট করতে একই ফোনে নতুন APK Install করুন। Signature বা package mismatch হলে ইনস্টল নাও হতে পারে।</p></section></div>
-        <?php return ob_get_clean();
     }
 
     public static function routes() {
@@ -322,7 +239,7 @@ final class Odhikar_Admin_All_In_One {
                 'can_upload' => current_user_can('upload_files'),
                 'can_delete' => (current_user_can('delete_posts') || current_user_can('manage_options') || is_super_admin())
             ],
-            'plugin_version' => '2.1.3'
+            'plugin_version' => '2.1.2'
         ]);
     }
 
