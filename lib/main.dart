@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 final localNotifications=FlutterLocalNotificationsPlugin();
 final navigatorKey=GlobalKey<NavigatorState>();
 String? initialLocalNotificationPayload;
+VoidCallback? onPendingNewsNotification;
 
 String notificationType(Map<String,dynamic> data,{String? title}) {
  final explicit=(data['type']??'').toString();
@@ -34,6 +35,8 @@ Future<void> handleNotificationTap(String type,String url) async {
   return;
  }
  if(type=='pending_news'){
+  final navigate=onPendingNewsNotification;
+  if(navigate!=null){navigate();return;}
   try{
    final raw=await store.read(key:'active_portal');
    if(raw==null)return;
@@ -223,7 +226,7 @@ class _WorkspaceState extends State<Workspace>{
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();if(widget.initialFilter!=null)selectedFilter=widget.initialFilter!;restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
+ @override void initState(){super.initState();if(widget.initialFilter!=null)selectedFilter=widget.initialFilter!;onPendingNewsNotification=(){if(mounted){setState(()=>selectedFilter='pending');refresh();}};restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
  Future<void> openComposer()async{
@@ -376,7 +379,7 @@ Future<void>restoreSelectedImage()async{
    }
   }catch(e){debugPrint('Image recovery failed: $e');}
  }
-@override void dispose(){headline.dispose();subtitle.dispose();imageCaption.dispose();body.dispose();searchController.dispose();super.dispose();}
+@override void dispose(){if(onPendingNewsNotification!=null)onPendingNewsNotification=null;headline.dispose();subtitle.dispose();imageCaption.dispose();body.dispose();searchController.dispose();super.dispose();}
  Future<void>logout()async{
   final confirm=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
    title:const Text('লগআউট করতে চান?'),
