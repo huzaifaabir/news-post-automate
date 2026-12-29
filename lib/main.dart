@@ -223,7 +223,7 @@ class _WorkspaceState extends State<Workspace>{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=TextEditingController();
  bool _pushListenersAttached=false;
- List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
+ List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;Set<String> selectedPostIds={};
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
  @override void initState(){super.initState();if(widget.initialFilter!=null)selectedFilter=widget.initialFilter!;onPendingNewsNotification=(){if(mounted){setState(()=>selectedFilter='pending');refresh();}};restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
@@ -548,6 +548,25 @@ Future<void>editPost(Map<String,dynamic>p)async{
  String searchQuery='';
  bool matchesSearch(Map<String,dynamic> p){final q=searchQuery.trim().toLowerCase();if(q.isEmpty)return true;final author=['authorFirstName','authorLastName','authorDisplayName','author'].map((k)=>(p[k]??'').toString()).join(' ');final values=[p['title'],author,p['categoryName'],p['date'],p['status']].map((x)=>(x??'').toString().toLowerCase());return values.any((x)=>x.contains(q));}
  Widget statCard(String filter,String label,int value,IconData icon,{bool pending=false})=>Expanded(child:InkWell(borderRadius:BorderRadius.circular(15),onTap:()=>setState(()=>selectedFilter=filter),child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:13),decoration:BoxDecoration(color:selectedFilter==filter?const Color(0xFFEAF1F1):Colors.white,borderRadius:BorderRadius.circular(15),border:Border.all(color:selectedFilter==filter?accent:const Color(0xFFECECEF),width:selectedFilter==filter?1.5:1)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,size:19,color:pending?const Color(0xFFE58A20):accent),const SizedBox(height:8),Text(value.toString(),style:const TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:Color(0xFF202027))),Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:muted,fontWeight:FontWeight.w600))]))));
+ List<Map<String,dynamic>> get filteredPosts=>posts.where((raw)=>raw is Map&&(selectedFilter=='all'||raw['status']==selectedFilter)&&matchesSearch(Map<String,dynamic>.from(raw))).map((raw)=>Map<String,dynamic>.from(raw)).toList();
+ void selectAllVisible(){setState(()=>selectedPostIds.addAll(filteredPosts.map((p)=>p['id'].toString())));}
+ Future<void> bulkAction(String action)async{
+  final selected=posts.where((raw)=>raw is Map&&selectedPostIds.contains(raw['id'].toString())).map((raw)=>Map<String,dynamic>.from(raw)).toList();
+  final chosen=action=='publish'?selected.where((p)=>p['status']=='pending'||p['status']=='draft').toList():selected;
+  if(chosen.isEmpty)return;
+  final label=action=='publish'?'প্রকাশ':'Delete';
+  final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:Text('${chosen.length}টি নিউজ $label করবেন?'),content:Text(action=='publish'?'নির্বাচিত Pending/Draft নিউজগুলো Publish করা হবে।':'নির্বাচিত নিউজগুলো Trash-এ পাঠানো হবে।'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('বাতিল')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:Text('হ্যাঁ, $label করুন'))]));
+  if(ok!=true)return;
+  try{
+   final r=await Api.call('/api/portals/$pid/posts/bulk',method:'POST',body:{'action':action,'ids':chosen.map((p)=>p['id'].toString()).toList()});
+   final success=(r['successCount'] as num?)?.toInt()??0;
+   final failed=(r['failedCount'] as num?)?.toInt()??0;
+   if(mounted)setState(()=>selectedPostIds.clear());
+   await refresh();
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$successটি সম্পন্ন হয়েছে • $failedটি ব্যর্থ হয়েছে')));
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+ }
+
 
  String status(dynamic s)=>s=='publish'?'প্রকাশিত':s=='pending'?'অনুমোদনের অপেক্ষায়':s=='draft'?'Draft':s=='future'?'Scheduled':s.toString();
  String get roleLabel{final roles=(widget.portal['roles'] as List? ?? const []).map((e)=>e.toString().toLowerCase()).toList();if(roles.contains('administrator'))return 'Administrator';if(roles.contains('editor'))return 'Editor';if(roles.contains('contributor'))return 'Contributor';return roles.isEmpty?'WordPress User':roles.first.replaceAll('_',' ');}
@@ -561,17 +580,17 @@ Future<void>editPost(Map<String,dynamic>p)async{
  const SizedBox(height:18),TextField(controller:searchController,onChanged:(v)=>setState(()=>searchQuery=v),decoration:InputDecoration(hintText:'শিরোনাম, লেখক, তারিখ বা ক্যাটাগরি খুঁজুন',prefixIcon:const Icon(Icons.search),suffixIcon:searchQuery.isEmpty?null:IconButton(onPressed:(){searchController.clear();setState(()=>searchQuery='');},icon:const Icon(Icons.close)),filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE6E9EC))),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE6E9EC))))),
  const SizedBox(height:18),Row(children:[Expanded(child:Text(selectedFilter=='all'?'সকল নিউজ':selectedFilter=='publish'?'প্রকাশিত নিউজ':selectedFilter=='pending'?'Pending নিউজ':'Draft নিউজ',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),if(selectedFilter!='all')TextButton(onPressed:()=>setState(()=>selectedFilter='all'),child:const Text('সব দেখুন')),TextButton.icon(onPressed:refresh,icon:const Icon(Icons.refresh),label:const Text('রিফ্রেশ'))]),
  if(loading)const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),if(error!=null)Text(error!,style:const TextStyle(color:Colors.redAccent)),if(!loading&&posts.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('এখনো কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),if(!loading&&posts.isNotEmpty&&posts.where((raw)=>raw is Map&&(selectedFilter=='all'||raw['status']==selectedFilter)&&matchesSearch(Map<String,dynamic>.from(raw))).isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('আপনার খোঁজের সঙ্গে মিলে এমন কোনো নিউজ পাওয়া যায়নি।',textAlign:TextAlign.center)),
-  ...posts.where((raw)=>raw is Map&&(selectedFilter=='all'||raw['status']==selectedFilter)&&matchesSearch(Map<String,dynamic>.from(raw))).map((raw) {
-   final p=Map<String,dynamic>.from(raw);
+  ...filteredPosts.map((p) {
    final live=p['status']=='publish';
    return Card(
     child:ListTile(
-     onTap:()=>showDetails(p),
+     onLongPress:(){if(!selectedPostIds.contains(p['id'].toString()))setState(()=>selectedPostIds.add(p['id'].toString()));},
+     onTap:(){if(selectedPostIds.isNotEmpty){setState((){final id=p['id'].toString();if(selectedPostIds.contains(id)){selectedPostIds.remove(id);}else{selectedPostIds.add(id);}});}else{showDetails(p);}},
      leading:((p['imageUrl']??p['image_url']??p['thumbnail']??'').toString().startsWith('http'))?ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.network((p['imageUrl']??p['image_url']??p['thumbnail']).toString(),width:64,height:64,fit:BoxFit.cover,cacheWidth:192,cacheHeight:192,loadingBuilder:(context,child,progress)=>progress==null?child:Container(width:64,height:64,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2))),errorBuilder:(_,__,___)=>Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:const Icon(Icons.broken_image_outlined,color:muted)))):Container(width:64,height:64,decoration:BoxDecoration(color:const Color(0xFFEAF1F1),borderRadius:BorderRadius.circular(8)),child:Icon(live?Icons.check_circle:Icons.hourglass_top,color:live?Colors.green:Colors.orange)),
-     title:Text(displayValue(p['title'])),
+     title:Row(children:[if(selectedPostIds.contains(p['id'].toString()))const Padding(padding:EdgeInsets.only(right:6),child:Icon(Icons.check_circle,color:accent,size:20)),Expanded(child:Text(displayValue(p['title']),maxLines:2,overflow:TextOverflow.ellipsis))]),
      subtitle:Text('${status(p['status'])} • ${displayValue(p['categoryName'],fallback:'ক্যাটাগরি নেই')}\n${displayValue(p['date'])}'),
      isThreeLine:true,
-     trailing:IconButton(
+     trailing:selectedPostIds.isNotEmpty?null:IconButton(
       tooltip:live?'ব্রাউজারে নিউজ খুলুন':'নিউজের বিস্তারিত দেখুন',
       onPressed:()async{
        final url=(p['url']??'').toString();
