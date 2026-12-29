@@ -117,7 +117,7 @@ app.post('/api/portals/:id/posts/bulk',requireDevice,getPortal,async(req,res,nex
  const session=await portalLogin(req.portal);
  if(req.portal.platform!=='wordpress')return res.status(400).json({error:'Bulk news actions are currently available for WordPress sites only.'});
  const action=String(req.body.action||'');
- const ids=Array.isArray(req.body.ids)?[...new Set(req.body.ids.map(x=>String(x)).filter(x=>/^\\d+$/.test(x)&&Number(x)>0))]:[];
+ const ids=Array.isArray(req.body.ids)?[...new Set(req.body.ids.map(x=>String(x)).filter(x=>/^\d+$/.test(x)&&Number(x)>0))]:[];
  if(!['publish','delete'].includes(action)||ids.length===0||ids.length>100)return res.status(400).json({error:'১ থেকে ১০০টি নিউজ নির্বাচন করে সঠিক Action দিন।'});
  if(action==='publish'&&!session.canPublish)return res.status(403).json({error:'এই অ্যাকাউন্টের নিউজ Publish করার অনুমতি নেই।'});
  if(action==='delete'&&!session.canDelete)return res.status(403).json({error:'এই অ্যাকাউন্টের নিউজ Delete করার অনুমতি নেই।'});
