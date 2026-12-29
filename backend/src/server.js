@@ -126,7 +126,20 @@ app.post('/api/portals/:id/posts/bulk',requireDevice,getPortal,async(req,res,nex
  if(!remote.ok)throw Error(result.message||'নির্বাচিত নিউজের Action সম্পন্ন করা যায়নি।');
  const succeeded=Array.isArray(result.succeeded)?result.succeeded.map(String):[];
  const failed= result.failed&&typeof result.failed==='object'?result.failed:{};
- if(action==='publish'&&succeeded.length)await PublishedPost.updateMany({installationId:req.installationId,portalId:req.portal._id,wpPostId:{$in:succeeded}},{$set:{status:'publish',publishedAt:new Date()}});
+ if(action==='publish'&&succeeded.length){
+  await PublishedPost.updateMany({installationId:req.installationId,portalId:req.portal._id,wpPostId:{$in:succeeded}},{$set:{status:'publish',publishedAt:new Date()}});
+  for(const id of succeeded){
+   try{
+    const postResponse=await fetch(new URL('/wp-json/wp/v2/posts/'+encodeURIComponent(id)+'?_fields=id,title,link,author',session.site),{headers:session.headers,signal:AbortSignal.timeout(12000)});
+    if(!postResponse.ok)continue;
+    const post=await postResponse.json();
+    if(Number(post.author)>0){
+     const devices=await DeviceToken.find({siteUrl:req.portal.siteUrl,wpUserId:Number(post.author)}).select('token');
+     await notifyDevices(devices.map(x=>x.token),{title:'আপনার নিউজ প্রকাশিত হয়েছে',body:post.title?.rendered||'নিউজ প্রকাশিত হয়েছে',url:post.link||'',type:'published_news'});
+    }
+   }catch(notificationError){console.error('Bulk publish notification failed:',id,notificationError.message);}
+  }
+ }
  if(action==='delete'&&succeeded.length)await PublishedPost.deleteMany({installationId:req.installationId,portalId:req.portal._id,wpPostId:{$in:succeeded}});
  res.json({action,successCount:Number(result.success_count??succeeded.length),failedCount:Number(result.failure_count??Object.keys(failed).length),succeeded,failed});
 }catch(e){next(e);}});
