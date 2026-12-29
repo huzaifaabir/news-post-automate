@@ -306,6 +306,39 @@ class _WorkspaceState extends State<Workspace>{
 Future<void> setupPushNotifications() async {
   try {
    final messaging=FirebaseMessaging.instance;
+   if(!_pushListenersAttached){
+    _pushListenersAttached=true;
+    messaging.onTokenRefresh.listen((fresh) async {
+     try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}
+     catch(e){debugPrint('Push token refresh registration failed: $e');}
+    });
+    FirebaseMessaging.onMessage.listen((message)async{
+     final title=message.notification?.title??'নতুন নোটিফিকেশন';
+     final messageBody=message.notification?.body??'';
+     final sound=(await store.read(key:'notification_sound'))!='false';
+     final vibration=(await store.read(key:'notification_vibration'))!='false';
+     final details=AndroidNotificationDetails(
+      'odhikar_newsroom','Odhikar Newsroom',
+      channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',
+      importance:Importance.max,priority:Priority.high,
+      playSound:sound,enableVibration:vibration,
+     );
+     final type=notificationType(message.data,title:title);
+     await localNotifications.show(
+      message.hashCode,title,messageBody,NotificationDetails(android:details),
+      payload:jsonEncode({'type':type,'url':message.data['url']?.toString()??''}),
+     );
+    });
+    FirebaseMessaging.onMessageOpenedApp.listen((message){
+     final type=notificationType(message.data,title:message.notification?.title);
+     handleNotificationTap(type,message.data['url']?.toString()??'');
+    });
+    final initial=await messaging.getInitialMessage();
+    if(initial!=null){
+     final type=notificationType(initial.data,title:initial.notification?.title);
+     await handleNotificationTap(type,initial.data['url']?.toString()??'');
+    }
+   }
    final androidNotifications=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
    final localGranted=await androidNotifications?.requestNotificationsPermission();
    final permission=await messaging.requestPermission(alert:true,badge:true,sound:true,provisional:false);
@@ -317,26 +350,11 @@ Future<void> setupPushNotifications() async {
    if(token==null||token.isEmpty)throw Exception('Firebase device token পাওয়া যায়নি। Firebase Android configuration পরীক্ষা করুন।');
    final registration=await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':token});
    if(registration['registered']!=true)throw Exception('সার্ভারে device token নিবন্ধন হয়নি।');
-   if(!_pushListenersAttached){
-    _pushListenersAttached=true;
-    messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
-    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';final sound=(await store.read(key:'notification_sound'))!='false';final vibration=(await store.read(key:'notification_vibration'))!='false';final details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:sound,enableVibration:vibration);final type=notificationType(message.data,title:title);
-     await localNotifications.show(message.hashCode,title,messageBody,NotificationDetails(android:details),payload:jsonEncode({'type':type,'url':message.data['url']?.toString()??''}));});
-    FirebaseMessaging.onMessageOpenedApp.listen((message){
-     final type=notificationType(message.data,title:message.notification?.title);
-     handleNotificationTap(type,message.data['url']?.toString()??'');
-    });
-    final initial=await messaging.getInitialMessage();
-    if(initial!=null){
-     final type=notificationType(initial.data,title:initial.notification?.title);
-     await handleNotificationTap(type,initial.data['url']?.toString()??'');
-    }
-   }
   } catch(e) {
    debugPrint('Push notification setup failed: $e');
   }
  }
- Future<void>restoreSelectedImage()async{
+Future<void>restoreSelectedImage()async{
   try{
    final saved=await store.read(key:imageStoreKey);
    if(saved!=null&&await File(saved).exists()){imagePath=saved;image=File(saved);if(mounted)setState((){});}
