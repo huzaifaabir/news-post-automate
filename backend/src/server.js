@@ -3,7 +3,7 @@ const {Portal,PublishedPost,DeviceToken}=require('./models');const {encryptSecre
 const admin=require('firebase-admin');
 let firebaseReady=false,firebaseAttempted=false;
 function initFirebase(){if(firebaseReady)return true;if(firebaseAttempted)return false;firebaseAttempted=true;const raw=process.env.FIREBASE_SERVICE_ACCOUNT_JSON;if(!raw)return false;try{const serviceAccount=JSON.parse(raw);if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});firebaseReady=true;return true;}catch(e){console.error('Firebase Admin initialization failed:',e.message);return false;}}
-async function notifyDevices(tokens,{title,body,url}){if(!tokens.length)return {successCount:0,failureCount:0,invalidTokens:[],error:'no_registered_admin_devices'};if(!initFirebase())return {successCount:0,failureCount:tokens.length,invalidTokens:[],error:'firebase_not_configured'};let successCount=0,failureCount=0;const invalidTokens=[];try{for(let i=0;i<tokens.length;i+=500){const batch=tokens.slice(i,i+500);const result=await admin.messaging().sendEachForMulticast({tokens:batch,notification:{title,body},data:{url:url||'',click_action:'FLUTTER_NOTIFICATION_CLICK'},android:{priority:'high',notification:{channelId:'odhikar_newsroom',sound:'default'}}});successCount+=result.successCount;failureCount+=result.failureCount;result.responses.forEach((r,index)=>{if(!r.success){const code=r.error?.code||'unknown';console.error('FCM device delivery failed:',code);if(code==='messaging/registration-token-not-registered'||code==='messaging/invalid-registration-token')invalidTokens.push(batch[index]);}});}return {successCount,failureCount,invalidTokens};}catch(e){console.error('FCM send failed:',e.message);return {successCount,failureCount,invalidTokens,error:e.message};}}
+async function notifyDevices(tokens,{title,body,url,type='published'}){if(!tokens.length)return {successCount:0,failureCount:0,invalidTokens:[],error:'no_registered_admin_devices'};if(!initFirebase())return {successCount:0,failureCount:tokens.length,invalidTokens:[],error:'firebase_not_configured'};let successCount=0,failureCount=0;const invalidTokens=[];try{for(let i=0;i<tokens.length;i+=500){const batch=tokens.slice(i,i+500);const result=await admin.messaging().sendEachForMulticast({tokens:batch,notification:{title,body},data:{url:url||'',type,status:type,click_action:'FLUTTER_NOTIFICATION_CLICK'},android:{priority:'high',notification:{channelId:'odhikar_newsroom',sound:'default'}}});successCount+=result.successCount;failureCount+=result.failureCount;result.responses.forEach((r,index)=>{if(!r.success){const code=r.error?.code||'unknown';console.error('FCM device delivery failed:',code);if(code==='messaging/registration-token-not-registered'||code==='messaging/invalid-registration-token')invalidTokens.push(batch[index]);}});}return {successCount,failureCount,invalidTokens};}catch(e){console.error('FCM send failed:',e.message);return {successCount,failureCount,invalidTokens,error:e.message};}}
 const app=express(),port=Number(process.env.PORT||10000);
 app.disable('x-powered-by');app.set('trust proxy',1);app.use(helmet());app.use(cors({origin:process.env.CORS_ORIGIN?process.env.CORS_ORIGIN.split(',').map(x=>x.trim()):false}));app.use(express.json({limit:'1mb'}));
 const createLimiter=rateLimit({windowMs:900000,limit:8,standardHeaders:'draft-7',legacyHeaders:false});
@@ -80,7 +80,7 @@ async function pollWordPressNotifications(){
      await states.updateOne({_id:stateId},{$setOnInsert:{siteUrl:portal.siteUrl,postId,status,authorId,createdAt:new Date(),updatedAt:new Date()}},{upsert:true});
      if(status==='pending'){
       const devices=await DeviceToken.find({siteUrl:portal.siteUrl,canApprove:true}).select('token');
-      const sent=await notifyDevices(devices.map(x=>x.token),{title:'নতুন নিউজ অনুমোদনের অপেক্ষায়',body:String(post.title||'নতুন নিউজ জমা হয়েছে').slice(0,180),url:post.url||''});
+      const sent=await notifyDevices(devices.map(x=>x.token),{title:'নতুন নিউজ অনুমোদনের অপেক্ষায়',body:String(post.title||'নতুন নিউজ জমা হয়েছে').slice(0,180),url:post.url||'',type:'pending'});
       if(sent.invalidTokens?.length)await DeviceToken.deleteMany({token:{$in:sent.invalidTokens}});
      }
      continue;
@@ -89,14 +89,14 @@ async function pollWordPressNotifications(){
      await states.updateOne({_id:stateId,status:'pending'},{$set:{status:'publish',authorId,updatedAt:new Date()}});
      if(authorId>0){
       const devices=await DeviceToken.find({siteUrl:portal.siteUrl,wpUserId:authorId}).select('token');
-      const sent=await notifyDevices(devices.map(x=>x.token),{title:'আপনার নিউজ প্রকাশিত হয়েছে',body:String(post.title||'নিউজ প্রকাশিত হয়েছে').slice(0,180),url:post.url||''});
+      const sent=await notifyDevices(devices.map(x=>x.token),{title:'আপনার নিউজ প্রকাশিত হয়েছে',body:String(post.title||'নিউজ প্রকাশিত হয়েছে').slice(0,180),url:post.url||'',type:'published'});
       if(sent.invalidTokens?.length)await DeviceToken.deleteMany({token:{$in:sent.invalidTokens}});
      }
     }else if(status!==previous.status){
      await states.updateOne({_id:stateId},{$set:{status,authorId,updatedAt:new Date()}});
      if(status==='pending'){
       const devices=await DeviceToken.find({siteUrl:portal.siteUrl,canApprove:true}).select('token');
-      const sent=await notifyDevices(devices.map(x=>x.token),{title:'নতুন নিউজ অনুমোদনের অপেক্ষায়',body:String(post.title||'নতুন নিউজ জমা হয়েছে').slice(0,180),url:post.url||''});
+      const sent=await notifyDevices(devices.map(x=>x.token),{title:'নতুন নিউজ অনুমোদনের অপেক্ষায়',body:String(post.title||'নতুন নিউজ জমা হয়েছে').slice(0,180),url:post.url||'',type:'pending'});
       if(sent.invalidTokens?.length)await DeviceToken.deleteMany({token:{$in:sent.invalidTokens}});
      }
     }
@@ -119,7 +119,7 @@ app.delete('/api/portals/:id/device-token',requireDevice,getPortal,async(req,res
 app.post('/api/portals/:id/notification-test',requireDevice,postLimiter,getPortal,async(req,res,next)=>{try{
  const devices=await DeviceToken.find({installationId:req.installationId,portalId:req.portal._id}).select('token');
  if(!devices.length)return res.status(404).json({error:'এই ফোনের Notification token পাওয়া যায়নি। Notification চালু করে আবার চেষ্টা করুন।'});
- const result=await notifyDevices(devices.map(x=>x.token),{title:'Odhikar Admin — Firebase Test',body:'Firebase Push Notification সফলভাবে পাঠানো হয়েছে কি না পরীক্ষা করুন।',url:req.portal.siteUrl});
+ const result=await notifyDevices(devices.map(x=>x.token),{title:'Odhikar Admin — Firebase Test',body:'Firebase Push Notification সফলভাবে পাঠানো হয়েছে কি না পরীক্ষা করুন।',url:req.portal.siteUrl,type:'test'});
  if(result.invalidTokens?.length)await DeviceToken.deleteMany({token:{$in:result.invalidTokens}});
  if(result.error==='firebase_not_configured')return res.status(503).json({error:'সার্ভারে Firebase সেটআপ করা নেই।'});
  if(result.successCount===0)return res.status(502).json({error:result.error||'Firebase কোনো ডিভাইসে নোটিফিকেশন পাঠাতে পারেনি।',delivered:0,failed:result.failureCount});
