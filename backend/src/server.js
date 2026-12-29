@@ -113,6 +113,23 @@ app.get('/api/portals/:id/posts',requireDevice,getPortal,async(req,res,next)=>{t
  res.json({posts,counts:data.counts||{},canPublish:session.canPublish,canUpload:session.canUpload,canDelete:session.canDelete,roles:session.roles});
 }catch(e){next(e);}});
 
+app.post('/api/portals/:id/posts/bulk',requireDevice,getPortal,async(req,res,next)=>{try{
+ const session=await portalLogin(req.portal);
+ if(req.portal.platform!=='wordpress')return res.status(400).json({error:'Bulk news actions are currently available for WordPress sites only.'});
+ const action=String(req.body.action||'');
+ const ids=Array.isArray(req.body.ids)?[...new Set(req.body.ids.map(x=>String(x)).filter(x=>/^\\d+$/.test(x)&&Number(x)>0))]:[];
+ if(!['publish','delete'].includes(action)||ids.length===0||ids.length>100)return res.status(400).json({error:'১ থেকে ১০০টি নিউজ নির্বাচন করে সঠিক Action দিন।'});
+ if(action==='publish'&&!session.canPublish)return res.status(403).json({error:'এই অ্যাকাউন্টের নিউজ Publish করার অনুমতি নেই।'});
+ if(action==='delete'&&!session.canDelete)return res.status(403).json({error:'এই অ্যাকাউন্টের নিউজ Delete করার অনুমতি নেই।'});
+ const remote=await fetch(new URL('/wp-json/npa/v1/posts/bulk',session.site),{method:'POST',headers:{...session.headers,'content-type':'application/json'},body:JSON.stringify({action,ids}),signal:AbortSignal.timeout(60000)});
+ const result=await remote.json().catch(()=>({}));
+ if(!remote.ok)throw Error(result.message||'নির্বাচিত নিউজের Action সম্পন্ন করা যায়নি।');
+ const succeeded=Array.isArray(result.succeeded)?result.succeeded.map(String):[];
+ const failed= result.failed&&typeof result.failed==='object'?result.failed:{};
+ if(action==='publish'&&succeeded.length)await PublishedPost.updateMany({installationId:req.installationId,portalId:req.portal._id,wpPostId:{$in:succeeded}},{$set:{status:'publish',publishedAt:new Date()}});
+ if(action==='delete'&&succeeded.length)await PublishedPost.deleteMany({installationId:req.installationId,portalId:req.portal._id,wpPostId:{$in:succeeded}});
+ res.json({action,successCount:Number(result.success_count??succeeded.length),failedCount:Number(result.failure_count??Object.keys(failed).length),succeeded,failed});
+}catch(e){next(e);}});
 app.put('/api/portals/:id/posts/:postId',requireDevice,postLimiter,getPortal,async(req,res,next)=>{try{
  const session=await portalLogin(req.portal);
  const title=String(req.body.title||'').trim(),subtitle=String(req.body.subtitle||'').trim(),content=String(req.body.content||'').trim(),categoryId=Number(req.body.categoryId||0);
