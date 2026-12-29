@@ -16,16 +16,58 @@ import 'package:url_launcher/url_launcher.dart';
 
 // Push setup registers the current device token with the backend after portal restore.
 final localNotifications=FlutterLocalNotificationsPlugin();
+final navigatorKey=GlobalKey<NavigatorState>();
+String? initialLocalNotificationPayload;
+
+String notificationType(Map<String,dynamic> data,{String? title}) {
+ final explicit=(data['type']??'').toString();
+ if(explicit=='pending_news'||explicit=='published_news')return explicit;
+ final t=(title??'').trim();
+ if(t.contains('আপনার নিউজ প্রকাশিত হয়েছে'))return 'published_news';
+ if(t.contains('অনুমোদনের অপেক্ষায়'))return 'pending_news';
+ return '';
+}
+Future<void> handleNotificationTap(String type,String url) async {
+ if(type=='published_news'){
+  final uri=Uri.tryParse(url);
+  if(uri!=null&&(uri.scheme=='https'||uri.scheme=='http'))await launchUrl(uri,mode:LaunchMode.externalApplication);
+  return;
+ }
+ if(type=='pending_news'){
+  try{
+   final raw=await store.read(key:'active_portal');
+   if(raw==null)return;
+   final portal=Map<String,dynamic>.from(jsonDecode(raw) as Map);
+   navigatorKey.currentState?.pushAndRemoveUntil(
+    MaterialPageRoute(builder:(_)=>Workspace(portal:portal,initialFilter:'pending')),
+    (route)=>false,
+   );
+  }catch(e){debugPrint('Pending notification navigation failed: $e');}
+ }
+}
+Future<void> handleLocalNotificationPayload(String? payload) async {
+ if(payload==null||payload.isEmpty)return;
+ try{
+  final data=Map<String,dynamic>.from(jsonDecode(payload) as Map);
+  await handleNotificationTap((data['type']??'').toString(),(data['url']??'').toString());
+ }catch(e){debugPrint('Local notification payload invalid: $e');}
+}
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
  await Firebase.initializeApp();
  const android=AndroidInitializationSettings('@mipmap/ic_launcher');
- await localNotifications.initialize(const InitializationSettings(android:android));
+ await localNotifications.initialize(
+  const InitializationSettings(android:android),
+  onDidReceiveNotificationResponse:(response){handleLocalNotificationPayload(response.payload);},
+ );
+ final localLaunch=await localNotifications.getNotificationAppLaunchDetails();
+ if(localLaunch?.didNotificationLaunchApp==true)initialLocalNotificationPayload=localLaunch?.notificationResponse?.payload;
  final androidNotifications=localNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
  await androidNotifications?.createNotificationChannel(const AndroidNotificationChannel('odhikar_newsroom','Odhikar Newsroom',description:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,playSound:true));
  await FirebaseMessaging.instance.setAutoInitEnabled(true);
  FirebaseMessaging.onBackgroundMessage(odhikarFirebaseBackgroundHandler);
  runApp(const App());
+
 }
 @pragma('vm:entry-point')
 Future<void> odhikarFirebaseBackgroundHandler(RemoteMessage message) async { await Firebase.initializeApp(); }
@@ -93,12 +135,13 @@ String constrainEditorImages(String html) {
 }
 class App extends StatelessWidget{
  const App({super.key});
- @override Widget build(BuildContext c)=>MaterialApp(title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,secondary:bright,surface:panel),useMaterial3:true,textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
+ @override Widget build(BuildContext c)=>MaterialApp(navigatorKey:navigatorKey,title:'Odhikar Admin',debugShowCheckedModeBanner:false,theme:ThemeData(brightness:Brightness.light,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.light(primary:accent,secondary:bright,surface:panel),useMaterial3:true,textTheme:const TextTheme(titleLarge:TextStyle(fontWeight:FontWeight.w800,letterSpacing:-.3),titleMedium:TextStyle(fontWeight:FontWeight.w700),bodyMedium:TextStyle(height:1.4)),visualDensity:VisualDensity.standard,pageTransitionsTheme:PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:FadeUpwardsPageTransitionsBuilder()}),appBarTheme:const AppBarTheme(backgroundColor:Colors.white,foregroundColor:Color(0xFF202027),surfaceTintColor:Colors.white,elevation:0),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(16)),side:BorderSide(color:Color(0xFFECECEF)))),floatingActionButtonTheme:const FloatingActionButtonThemeData(backgroundColor:accent,foregroundColor:Colors.white),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:Color(0xFFF5F5F6),labelStyle:const TextStyle(color:Color(0xFF62626B)),hintStyle:const TextStyle(color:Color(0xFF9999A1)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:BorderSide.none),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:Color(0xFFE4E4E8))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(13),borderSide:const BorderSide(color:accent,width:1.5)))),home:const Gate());
 }
 class Gate extends StatefulWidget{const Gate({super.key});@override State<Gate>createState()=>_GateState();}
 class _GateState extends State<Gate>{
  bool ready=false;Map<String,dynamic>? savedPortal;
  @override void initState(){super.initState();init();}
+
  Future<void>init()async{
   try{
    final values=await Future.wait([store.read(key:'installation_id'),store.read(key:'active_portal')]);
@@ -109,6 +152,11 @@ class _GateState extends State<Gate>{
    if(saved!=null){try{savedPortal=Map<String,dynamic>.from(jsonDecode(saved) as Map);}catch(e){debugPrint('Saved portal cache invalid: $e');await store.delete(key:'active_portal');}}
   }catch(e){debugPrint('Local session restore failed: $e');}
   if(mounted)setState(()=>ready=true);
+  final payload=initialLocalNotificationPayload;
+  if(payload!=null){
+   initialLocalNotificationPayload=null;
+   WidgetsBinding.instance.addPostFrameCallback((_)=>handleLocalNotificationPayload(payload));
+  }
  }
  @override Widget build(BuildContext c)=>!ready?const SplashScreen():savedPortal!=null?Workspace(key:const ValueKey('workspace'),portal:savedPortal!):const Home();
 }
@@ -167,7 +215,7 @@ class _HomeState extends State<Home>{
   const Text('ODHIKAR.NEWS  •  SECURE ADMIN ACCESS',textAlign:TextAlign.center,style:TextStyle(color:muted,fontSize:12))
  ])))))));
 }
-class Workspace extends StatefulWidget{final Map<String,dynamic> portal;const Workspace({super.key,required this.portal});@override State<Workspace>createState()=>_WorkspaceState();}
+class Workspace extends StatefulWidget{final Map<String,dynamic> portal;final String? initialFilter;const Workspace({super.key,required this.portal,this.initialFilter});@override State<Workspace>createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
  final headline=TextEditingController(),subtitle=TextEditingController(),imageCaption=TextEditingController();
  final body=TextEditingController();
@@ -175,7 +223,7 @@ class _WorkspaceState extends State<Workspace>{
  List<dynamic>categories=[],posts=[];Map<String,dynamic> profile={},counts={};String?categoryId;File?image;String?imagePath;bool loading=true,initialLoading=true,sending=false,canPublish=false,canUpload=true,canDelete=false;String?error;VoidCallback? _composerRefresh;
  String get pid=>(widget.portal['id']??widget.portal['_id']).toString();
  String get imageStoreKey=>'selected_news_image_$pid';
- @override void initState(){super.initState();restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
+ @override void initState(){super.initState();if(widget.initialFilter!=null)selectedFilter=widget.initialFilter!;restoreSelectedImage();refresh();loadProfile();setupPushNotifications();}
  Future<void> loadProfile()async{try{final r=await Api.call('/api/portals/$pid/profile');if(mounted)setState(()=>profile=Map<String,dynamic>.from(r['profile']??{}));}catch(e){debugPrint('Profile load failed: $e');}}
  Future<void> openProfile()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>ProfilePage(pid:pid)));await loadProfile();}
  Future<void> openComposer()async{
@@ -272,9 +320,17 @@ Future<void> setupPushNotifications() async {
    if(!_pushListenersAttached){
     _pushListenersAttached=true;
     messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
-    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';final sound=(await store.read(key:'notification_sound'))!='false';final vibration=(await store.read(key:'notification_vibration'))!='false';final details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:sound,enableVibration:vibration);await localNotifications.show(message.hashCode,title,messageBody,NotificationDetails(android:details));});
-    FirebaseMessaging.onMessageOpenedApp.listen((message){final url=message.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){launchUrl(uri,mode:LaunchMode.externalApplication);}});
-    final initial=await messaging.getInitialMessage();if(initial!=null){final url=initial.data['url']?.toString()??'';final uri=Uri.tryParse(url);if(uri!=null&&uri.hasScheme){await launchUrl(uri,mode:LaunchMode.externalApplication);}}
+    FirebaseMessaging.onMessage.listen((message)async{final title=message.notification?.title??'নতুন নোটিফিকেশন';final messageBody=message.notification?.body??'';final sound=(await store.read(key:'notification_sound'))!='false';final vibration=(await store.read(key:'notification_vibration'))!='false';final details=AndroidNotificationDetails('odhikar_newsroom','Odhikar Newsroom',channelDescription:'নিউজ ডেস্কের জরুরি আপডেট',importance:Importance.max,priority:Priority.high,playSound:sound,enableVibration:vibration);final type=notificationType(message.data,title:title);
+     await localNotifications.show(message.hashCode,title,messageBody,NotificationDetails(android:details),payload:jsonEncode({'type':type,'url':message.data['url']?.toString()??''}));});
+    FirebaseMessaging.onMessageOpenedApp.listen((message){
+     final type=notificationType(message.data,title:message.notification?.title);
+     handleNotificationTap(type,message.data['url']?.toString()??'');
+    });
+    final initial=await messaging.getInitialMessage();
+    if(initial!=null){
+     final type=notificationType(initial.data,title:initial.notification?.title);
+     await handleNotificationTap(type,initial.data['url']?.toString()??'');
+    }
    }
   } catch(e) {
    debugPrint('Push notification setup failed: $e');
