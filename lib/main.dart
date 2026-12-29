@@ -20,27 +20,34 @@ final localNotifications=FlutterLocalNotificationsPlugin();
 final GlobalKey<NavigatorState> appNavigatorKey=GlobalKey<NavigatorState>();
 String? initialLocalNotificationPayload;
 
+bool _notificationTapHandling=false;
 Future<void> handleNotificationTap(Map<String,dynamic> data,{String? title}) async {
- final heading=(title??data['notificationTitle']??data['title']??'').toString();
- final type=(data['type']??data['status']??'').toString().toLowerCase();
- final isPending=type=='pending'||heading.contains('অনুমোদনের অপেক্ষায়');
- if(isPending){
-  try{
-   final raw=await store.read(key:'active_portal');
-   if(raw==null)return;
-   final portal=Map<String,dynamic>.from(jsonDecode(raw) as Map);
-   appNavigatorKey.currentState?.pushAndRemoveUntil(
-    MaterialPageRoute(builder:(_)=>Workspace(portal:portal,initialFilter:'pending')),
-    (route)=>false,
-   );
-  }catch(e){debugPrint('Pending notification navigation failed: $e');}
-  return;
- }
- final rawUrl=(data['url']??data['link']??'').toString().trim();
- final uri=Uri.tryParse(rawUrl);
- if(uri!=null&&uri.scheme=='https'&&uri.host.isNotEmpty){
-  try{await launchUrl(uri,mode:LaunchMode.externalApplication);}
-  catch(e){debugPrint('Published news URL launch failed: $e');}
+ if(_notificationTapHandling)return;
+ _notificationTapHandling=true;
+ try {
+  final heading=(title??data['notificationTitle']??data['title']??'').toString();
+  final type=(data['type']??data['status']??'').toString().toLowerCase();
+  final isPending=type=='pending'||type=='awaiting_approval'||heading.contains('অনুমোদনের অপেক্ষায়');
+  if(isPending){
+   try{
+    final raw=await store.read(key:'active_portal');
+    if(raw==null)return;
+    final portal=Map<String,dynamic>.from(jsonDecode(raw) as Map);
+    appNavigatorKey.currentState?.pushAndRemoveUntil(
+     MaterialPageRoute(builder:(_)=>Workspace(portal:portal,initialFilter:'pending')),
+     (route)=>false,
+    );
+   }catch(e){debugPrint('Pending notification navigation failed: $e');}
+   return;
+  }
+  final rawUrl=(data['url']??data['link']??'').toString().trim();
+  final uri=Uri.tryParse(rawUrl);
+  if(uri!=null&&uri.scheme=='https'&&uri.host.isNotEmpty){
+   try{await launchUrl(uri,mode:LaunchMode.externalApplication);}
+   catch(e){debugPrint('Published news URL launch failed: $e');}
+  }
+ } finally {
+  _notificationTapHandling=false;
  }
 }
 
@@ -331,6 +338,11 @@ Future<void> setupPushNotifications() async {
     _pushListenersAttached=true;
     messaging.onTokenRefresh.listen((fresh) async {try{await Api.call('/api/portals/$pid/device-token',method:'POST',body:{'token':fresh});}catch(e){debugPrint('Push token refresh registration failed: $e');}});
     FirebaseMessaging.onMessage.listen((message)async{
+     // Refresh the newsroom immediately when a new post/status push arrives.
+     if((message.data['type']??message.data['status']??'').toString().toLowerCase()=='pending'||
+        (message.notification?.title??message.data['title']?.toString()??'').contains('অনুমোদনের অপেক্ষায়')){
+      unawaited(refresh(silent:true));
+     }
      if((await store.read(key:'notify_enabled'))=='false')return;
      final title=message.notification?.title??message.data['title']?.toString()??'নতুন নোটিফিকেশন';
      final messageBody=message.notification?.body??message.data['body']?.toString()??'';
